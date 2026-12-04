@@ -59,17 +59,19 @@ module.exports = [
         assert.ok(b[0] >= 0 && b[0] + b[2] <= cfg.strip.w, JSON.stringify(b));
         assert.ok(Math.max.apply(null, sizes) <= LOGO.h - 2 * LOGO.pad, 'never scaled up');
     }],
-    ['shadowOf: down and to the right, scaled with Size, Off draws none', () => {
+    ['shadowOf: Light down and to the right on the soft mask; Strong the halo, not offset across; Off none', () => {
         const box = L.boxOf({ logoLift: 160, logoSize: 40 }, LOGO, cfg), big = L.boxOf({ logoLift: 160, logoSize: 96 }, LOGO, cfg);
         const s = L.shadowOf({ shadow: 'light' }, box);
-        assert.ok(s[0] > 0 && s[1] > 0 && s[2] >= 1 && s[3] === 0.45);
-        assert.ok(L.shadowOf({ shadow: 'light' }, big)[1] > s[1]);
-        assert.strictEqual(L.shadowOf({ shadow: 'strong' }, box)[3], 0.75);
+        assert.ok(s[0] > 0 && s[1] > 0 && s[2] === 0 && s[3] > 0);
+        assert.ok(L.shadowOf({ shadow: 'light' }, big)[1] > s[1], 'scaled with Size');
+        const st = L.shadowOf({ shadow: 'strong' }, box);
+        assert.ok(st[0] === 0 && st[2] === 1 && st[3] > s[3]);
         assert.deepStrictEqual(L.shadowOf({ shadow: 'off' }, box), [0, 0, 0, 0]);
     }],
-    ['the largest logo and its shadow stay inside the strip', () => {
-        const b = L.boxOf({ logoLift: 360, logoSize: 124 }, LOGO, cfg), s = L.shadowOf({ shadow: 'strong' }, b);
-        assert.ok(b[0] + b[2] + s[0] + 2 * s[2] <= cfg.strip.w, JSON.stringify([b, s]));
+    ['the largest logo and its halo stay inside the strip', () => {
+        const { HALO } = require('../../apps/szs_mlogo/stages');
+        const b = L.boxOf({ logoLift: 360, logoSize: 124 }, LOGO, cfg), k = b[2] / LOGO.w;
+        assert.ok(b[0] - HALO.pad * k >= 0 && b[0] + b[2] + HALO.pad * k <= cfg.strip.w, JSON.stringify(b));
     }],
     ['levelOf: brightness as 0..1', () => {
         assert.strictEqual(L.levelOf({ bright: 60 }), 0.6);

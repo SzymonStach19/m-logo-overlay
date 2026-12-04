@@ -85,7 +85,7 @@ function look(m) {
         id: 'look', note: 'Everything but the logo stays BMW\'s own cluster', noteTone: 'dim',
         rows: [
             row('bright', 'stepper', 'Brightness', 'The logo\'s brightness', stepper(m, 'look', 'bright', v.bright), { value: v.bright + ' %' }),
-            row('shadow', 'pills', 'Shadow', 'A soft dark shadow behind the logo, down and to the right', pills(m, 'look', 'shadow', v.shadow), { value: SHORT.shadow[v.shadow] }),
+            row('shadow', 'pills', 'Shadow', 'Light: a soft shadow down and to the right. Strong: a dark halo all round, as BMW\'s eDrive badge', pills(m, 'look', 'shadow', v.shadow), { value: SHORT.shadow[v.shadow] }),
             row('whenToShow', 'pills', 'When to show', WHEN_DESC[v.whenToShow] || WHEN_DESC.always, pills(m, 'look', 'whenToShow', v.whenToShow), { value: SHORT.whenToShow[v.whenToShow] }),
         ],
     };
@@ -122,7 +122,7 @@ function about(m) {
                 'This draws only the logo, over BMW\'s own cluster:',
                 'the rest of its layer is transparent.',
             ] },
-            { title: 'Not proven on this car yet', lines: ['That the transparent parts show BMW\'s cluster through', 'The logo\'s colours and edges on the KOMBI'] },
+            { title: 'On the car', lines: ['Proven on an X5 xDrive45e: BMW\'s cluster shows', 'through, the logo drawn over it'] },
         ],
         right: [
             { title: 'Remove safely', lines: ['Store > M Logo Overlay > Remove.', 'Never kill or restart it by hand.'] },

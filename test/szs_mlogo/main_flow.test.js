@@ -89,7 +89,7 @@ module.exports = [
         assert.deepStrictEqual([l[0].x, l[0].y, l[0].w, l[0].h, l[0].z], [cfg.strip.x, cfg.strip.y, cfg.strip.w, cfg.strip.h, 90]);
         assert.ok(!l[0].exclusive, 'never exclusive');
         const a = r.msgs.filter((m) => m.op === 'asset');
-        assert.deepStrictEqual(a.map((x) => [x.format, x.sampling]), [['rgba8', 'bilinear']]);
+        assert.deepStrictEqual(a.map((x) => [x.format, x.sampling]), [['rgba8', 'bilinear'], ['r8', 'bilinear'], ['r8', 'bilinear']]);
         await r.done();
     }],
     ['Height and Size move the logo live: a new u_box, no new layer', async () => {

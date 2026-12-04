@@ -33,7 +33,7 @@ module.exports = [
         assert.ok(opaque > L.w * L.h * 0.2, 'mostly drawn: ' + opaque);
     }],
     ['renderer memory under the budget', () => {
-        assert.strictEqual(ST.memoryOf(cfg), ST.LOGO.w * ST.LOGO.h * 4 * 2);
+        assert.strictEqual(ST.memoryOf(cfg), (ST.LOGO.w * ST.LOGO.h * 4 + 2 * ST.HALO.w * ST.HALO.h) * 2);
         assert.ok(ST.memoryOf(cfg) <= cfg.memoryBudgetBytes);
     }],
     ['the stage: one layer, z 90 content, the logo bound, live box and brightness', () => {
@@ -41,7 +41,8 @@ module.exports = [
         assert.strictEqual(s.length, 1);
         assert.deepStrictEqual(s[0].rect, cfg.strip);
         assert.strictEqual(s[0].z, 90);
-        assert.deepStrictEqual(s[0].binds, { u_logo: 'logo' });
+        assert.deepStrictEqual(s[0].binds, { u_logo: 'logo', u_haloL: 'haloL', u_haloS: 'haloS' });
+        ['light', 'strong'].forEach((h) => { const m = ST.haloPixels(h); assert.strictEqual(m.length, ST.HALO.w * ST.HALO.h); assert.strictEqual(m[0], 0, 'mask corner clear'); });
         assert.deepStrictEqual(s[0].live({ box: [1, 2, 3, 4], level: 0.5 }), [['u_box', [1, 2, 3, 4]], ['u_shadow', [0, 0, 0, 0]], ['u_bright', [0.5]]]);
         const u = (s[0].fs.match(/^uniform (?!sampler)/gm) || []).length;
         assert.ok(u <= 16, u + ' uniform vectors');

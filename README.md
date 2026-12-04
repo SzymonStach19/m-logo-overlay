@@ -4,7 +4,7 @@ Aplikacja dla iDrive 7 (MGU), która **dorysowuje logo M na fabrycznych zegarach
 w których logo M nie da się zakodować, a budowałem ją z myślą o X5 xDrive45e (G05). Ustawia się ją na ekranie
 centralnym, a na zegarach rysuje ją usługa **cluster-render** (`robertnisipeanu/idrive-apps`).
 
-Poza logo wszystko zostaje oryginałem BMW. Warstwa aplikacji to wąski pasek 400×720 px na środku panelu, przezroczysty
+Poza logo wszystko zostaje oryginałem BMW. Warstwa aplikacji to pasek 480×720 px na środku panelu, przezroczysty
 wszędzie poza samym logo.
 
 ![Logo M na środku panelu](docs/preview.png)
@@ -14,9 +14,9 @@ wszędzie poza samym logo.
 | Strona | Ustawienie | Co robi |
 |---|---|---|
 | Home | **M logo on the cluster** | włącza i wyłącza logo (domyślnie wyłączone) |
-| Home | **Height** | wysokość logo, czyli o ile jego środek jest nad dolną krawędzią panelu, od 40 do 680 px co 20 px (domyślnie 160) |
+| Home | **Height** | wysokość logo, czyli o ile jego środek jest nad dolną krawędzią panelu, od 40 do 680 px co 20 px, plus 550 (domyślnie 160) |
 | Home | **Size** | wysokość logo od 24 do 124 px (domyślnie 40) |
-| Look | **Shadow** | lekki cień za logo, w prawo i w dół: *Off*, *Light* (domyślnie) albo *Strong*, skalowany z rozmiarem |
+| Look | **Shadow** | cień za logo: *Off*, *Light* (domyślnie: miękki cień w prawo i w dół) albo *Strong* (ciemna poświata dookoła, jak przy znaczku eDrive BMW), skalowany z rozmiarem |
 | Look | **Brightness** | jasność od 20 do 100 % |
 | Look | **When to show** | *Always*, *Not in Sport modes* (w trybach Sport miejsce na Horology lub M Hybrid) albo *Sport and above* |
 | Safety | — | sygnały, stan renderera, inne aplikacje na zegarach, bezpieczniki |
@@ -27,8 +27,9 @@ Wysokość i rozmiar to uniformy shadera. Zmiana od razu przesuwa logo na zegara
 
 ## Jak to działa
 
-- **Jedna warstwa** typu effect na celu `panel`, w klasie content z z 90, nigdy exclusive. Ma jeden asset rgba8
-  352×128 (logo w największym rozmiarze, `apps/szs_mlogo/logo_px.js`), który w pamięci renderera zajmuje około 0,34 MiB.
+- **Jedna warstwa** typu effect na celu `panel`, w klasie content z z 90, nigdy exclusive. Ma asset rgba8
+  352×128 (logo w największym rozmiarze, `apps/szs_mlogo/logo_px.js`) i dwie maski cienia r8 448×224 (rozmyta alfa
+  logo, wypieczona w `tools/make-logo.py`, więc cień jest gładki). W pamięci renderera zajmują razem około 0,73 MiB.
 - **Shader** (`shader.js`) rysuje logo w prostokącie `u_box`, a poza nim zwraca piksel w pełni przezroczysty. Logo jest
   tylko pomniejszane: każdy piksel uśrednia 4 próbki dwuliniowe ważone alfą, bo KOMBI nie ma mipmap.
 - **Budowa warstwy** to sekwencja z Horology Cluster sprawdzona w aucie (`output.js`): asset, ukryta warstwa,
@@ -43,11 +44,10 @@ Wysokość i rozmiar to uniformy shadera. Zmiana od razu przesuwa logo na zegara
 - Logo nie zakrywa żadnych wskazań BMW. Widżety KOMBI (bieg, kontrolki, Check Control) i tak są rysowane nad warstwami
   aplikacji.
 
-## Status: niesprawdzone na aucie
+## Status
 
-Horology Cluster rysował na tym samym panelu tą samą sekwencją i działa w aucie. Ta aplikacja jako pierwsza z tych
-polega jednak na **przezroczystości**, czyli na tym, że przez piksele z alfą 0 widać fabryczne zegary. To trzeba
-potwierdzić w aucie, podobnie jak kolory i krawędzie logo na KOMBI.
+Działa w aucie (X5 xDrive45e): przez przezroczystą część warstwy widać fabryczne zegary i mapę, a logo rysuje się na
+nich (0.1.0).
 
 ## Instalacja
 

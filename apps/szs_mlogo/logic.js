@@ -9,7 +9,7 @@
  *                             for showHoldMs first; any failing one gives want false at once, with its reason
  *   boxOf(v, logo, cfg)       the logo's rect inside the strip layer [x, y, w, h] (layer px) from the settings:
  *                             centred across, its centre logoLift px above the panel's bottom edge, logoSize px high
- *   shadowOf(v, box)          the shadow under the logo [dx, dy, blur, opacity] in px, from the Shadow setting and the
+ *   shadowOf(v, box)          the shadow under the logo [dx, dy (px), mask 0|1, opacity], from the Shadow setting and the
  *                             logo's drawn height (it scales with Size)
  *   levelOf(v)                the brightness 0..1
  *   readSettings(get, schema) the saved settings checked against app.json (a bad value -> its default)
@@ -88,11 +88,13 @@ function boxOf(v, logo, cfg) {
     return [r((R.w - w) / 2), r(Math.max(-h / 2, Math.min(R.h - h / 2, cy - h / 2))), r(w), r(h)];
 }
 
-const SHADOW = { off: 0, light: 0.45, strong: 0.75 };
+// [dx, dy] as shares of the logo's drawn height, the mask (0 the soft one, 1 the halo), the opacity: Light a soft drop
+// shadow down and right; Strong a dark halo all round, nearly centred, as BMW's own eDrive badge on the cluster
+const SHADOW = { off: null, light: [0.045, 0.065, 0, 0.55], strong: [0.0, 0.02, 1, 0.92] };
 function shadowOf(v, box) {
-    const o = SHADOW[v.shadow] !== undefined ? SHADOW[v.shadow] : SHADOW.light, h = box[3] || 0;
+    const s = Object.prototype.hasOwnProperty.call(SHADOW, v.shadow) ? SHADOW[v.shadow] : SHADOW.light, h = box[3] || 0;
     const r = (x) => Math.round(x * 100) / 100;
-    return o ? [r(h * 0.045), r(h * 0.065), r(Math.max(1, h * 0.05)), o] : [0, 0, 0, 0];
+    return s ? [r(h * s[0]), r(h * s[1]), s[2], s[3]] : [0, 0, 0, 0];
 }
 
 const levelOf = (v) => Math.max(0.05, Math.min(1, (Number(v.bright) || 100) / 100));

@@ -5,9 +5,9 @@
  * [U] = unproven until the car. Node 8: plain ES2017 only.
  */
 module.exports = Object.freeze({
-    // the layer: a narrow strip down the middle of the panel (1920 x 720), transparent except the logo. The logo moves
+    // the layer: a strip down the middle of the panel (1920 x 720), transparent except the logo. The logo moves
     // inside it with a uniform (no rebuild); the strip stays in BMW's middle field, clear of the side widgets
-    strip: { x: 760, y: 0, w: 400, h: 720 },
+    strip: { x: 720, y: 0, w: 480, h: 720 },   // 480: the largest logo and its Strong halo fit
     safety: {
         errorLimit: 5,          // errors within errorWindowMs stop the logo (Shift Lights' rule)
         errorWindowMs: 10000,
@@ -27,7 +27,7 @@ module.exports = Object.freeze({
         statusMs: 2000,         // the renderer's status is asked this often while armed (that is where other apps show)
         yieldMs: 5000,
     },
-    memoryBudgetBytes: 1048576, // the logo's share of cluster-render's pixel memory (each asset counted twice): 0.34 MiB
+    memoryBudgetBytes: 1048576, // the logo's share of cluster-render's pixel memory (each asset counted twice): 0.73 MiB
     renderer: {                 // cluster-render's own behaviour (idrive-apps cluster-render.conf, README "Arbitration")
         lingerMs: 3000,
         verifyMs: 6000,

@@ -35,6 +35,15 @@ const png = await p.evaluate(async (a) => {
     [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach((k) => gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR));
     [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach((k) => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE));
     gl.uniform1i(gl.getUniformLocation(pr, 'u_logo'), 0);
+    a.halos.forEach((h, i) => {
+        gl.activeTexture(gl.TEXTURE1 + i); const t2 = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t2);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, a.hw, a.hh, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, Uint8Array.from(atob(h), (c) => c.charCodeAt(0)));
+        [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach((k) => gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR));
+        [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach((k) => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE));
+        gl.uniform1i(gl.getUniformLocation(pr, i ? 'u_haloS' : 'u_haloL'), 1 + i);
+    });
+    gl.activeTexture(gl.TEXTURE0);
     gl.uniform4fv(gl.getUniformLocation(pr, 'u_box'), a.box);
     gl.uniform4fv(gl.getUniformLocation(pr, 'u_shadow'), a.sh);
     gl.uniform1f(gl.getUniformLocation(pr, 'u_bright'), 1); gl.uniform1f(gl.getUniformLocation(pr, 'u_alive'), 1);
@@ -50,7 +59,7 @@ const png = await p.evaluate(async (a) => {
     const lc = document.createElement('canvas'); lc.width = R.w; lc.height = R.h; lc.getContext('2d').putImageData(layer, 0, 0);
     g.drawImage(lc, R.x, R.y);
     return c.toDataURL('image/png');
-}, { strip: cfg.strip, fs: S.logoFs(cfg.strip), px: px.toString('base64'), lw: ST.LOGO.w, lh: ST.LOGO.h, box, sh, bg: bgData });
+}, { strip: cfg.strip, fs: S.logoFs(cfg.strip, ST.LOGO, ST.HALO), halos: ['light', 'strong'].map((k) => ST.haloPixels(k).toString('base64')), hw: ST.HALO.w, hh: ST.HALO.h, px: px.toString('base64'), lw: ST.LOGO.w, lh: ST.LOGO.h, box, sh, bg: bgData });
 fs.writeFileSync(out, Buffer.from(png.split(',')[1], 'base64'));
 await b.close();
 console.log('wrote ' + out + ' (box ' + box.join(' ') + ')');

@@ -17,6 +17,10 @@ SRC = os.path.join(HERE, 'm-logo.png')
 OUT = os.path.join(HERE, '..', 'apps', 'szs_mlogo', 'logo_px.js')
 LOGO_H = 128
 PAD = 2   # transparent px around the drawn logo, so its edge is never clamped by the texture's border
+HALO_PAD = 48   # the shadow masks reach this far past the logo asset on every side (asset px)
+# the shadow masks (r8, the logo's alpha blurred, then made denser and clamped): Light a soft drop shadow,
+# Strong a dark halo all round as BMW's eDrive badge; (gaussian radius in asset px, density gain)
+HALOS = (('light', 4.0, 1.4), ('strong', 15.0, 2.6))
 
 
 def main():
@@ -49,15 +53,28 @@ def main():
             a = px[x, y][3]
             r, g, b = px[x, y][:3] if a > 0 else rp[x, y]
             raw += bytes((r, g, b, a))
-    b64 = base64.b64encode(zlib.compress(bytes(raw), 9)).decode('ascii')
-    lines = [b64[i:i + 120] for i in range(0, len(b64), 120)]
+    halos = []
+    alpha = canvas.split()[3]
+    for name, radius, gain in HALOS:
+        m = Image.new('L', (W + 2 * HALO_PAD, H + 2 * HALO_PAD), 0)
+        m.paste(alpha, (HALO_PAD, HALO_PAD))
+        m = m.filter(ImageFilter.GaussianBlur(radius)).point(lambda a: min(255, round(a * gain)))
+        halos.append((name, m.tobytes()))
+    b64 = lambda b: base64.b64encode(zlib.compress(b, 9)).decode('ascii')
+    def js(b):
+        t = b64(b)
+        return '[\n' + ',\n'.join("        '%s'" % t[i:i + 120] for i in range(0, len(t), 120)) + ",\n    ].join('')"
     with open(OUT, 'w', newline='\n') as f:
         f.write("'use strict';\n")
-        f.write('/** The M logo, rgba8 %d x %d, straight alpha, deflated (tools/make-logo.py from tools/m-logo.png). */\n' % (W, H))
-        f.write('module.exports = { w: %d, h: %d, pad: %d, deflated: [\n' % (W, H, PAD))
-        f.write(',\n'.join("    '%s'" % l for l in lines))
-        f.write(",\n].join('') };\n")
-    print('logo %d x %d, %d B raw, %d B deflated -> %s' % (W, H, len(raw), len(b64) * 3 // 4, os.path.relpath(OUT)))
+        f.write('/**\n * The M logo, rgba8 %d x %d, straight alpha, deflated (tools/make-logo.py from tools/m-logo.png), and its\n'
+                ' * shadow masks: r8 %d x %d each, the logo asset at (haloPad, haloPad), its alpha blurred (light, strong).\n */\n'
+                % (W, H, W + 2 * HALO_PAD, H + 2 * HALO_PAD))
+        f.write('module.exports = {\n    w: %d, h: %d, pad: %d, haloPad: %d,\n' % (W, H, PAD, HALO_PAD))
+        f.write('    deflated: %s,\n' % js(bytes(raw)))
+        for name, b in halos:
+            f.write('    %s: %s,\n' % (name, js(b)))
+        f.write('};\n')
+    print('logo %d x %d + 2 masks %d x %d -> %s (%d B)' % (W, H, W + 2 * HALO_PAD, H + 2 * HALO_PAD, os.path.relpath(OUT), os.path.getsize(OUT)))
 
 
 if __name__ == '__main__':

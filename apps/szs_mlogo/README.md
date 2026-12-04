@@ -1,6 +1,6 @@
-# M Logo Overlay (`szs_mlogo`) 0.1.0
+# M Logo Overlay (`szs_mlogo`) 0.1.1
 
-The M logo on BMW's own cluster (plug-in hybrids cannot code it on). One transparent 400 x 720 strip layer on the
+The M logo on BMW's own cluster (plug-in hybrids cannot code it on). One transparent 480 x 720 strip layer on the
 cluster-render `panel` target; the logo moves inside it with a uniform (Home: Height, Size). Gives way to any other app
 on the panel or the HUD. See the repository README (Polish) for everything else.
 
