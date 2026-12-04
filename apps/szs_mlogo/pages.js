@@ -66,6 +66,7 @@ function rendererWord(s, v) {
 /** Where the logo is, in words: its centre's height above the panel's bottom edge and its height. */
 const liftWord = (v) => v.logoLift + ' px up from the bottom';
 const sizeWord = (v) => v.logoSize + ' px high';
+const shiftWord = (v) => (v.logoShift === 0 ? 'In the middle' : Math.abs(v.logoShift) + ' px ' + (v.logoShift > 0 ? 'right' : 'left'));
 
 function home(m) {
     const v = settingsOf(m), on = v.logoOn === true, st = statusOf(m);
@@ -74,6 +75,7 @@ function home(m) {
         card: { label: 'M logo on the cluster', on, state: st, controls: toggle('home', 'logoOn', on) },
         rows: [
             row('logoLift', 'stepper', 'Height', 'Where the logo sits: + moves it up, - down (live, no restart)', stepper(m, 'home', 'logoLift', v.logoLift), { value: liftWord(v) }),
+            row('logoShift', 'stepper', 'Left / right', 'Across the cluster: + moves it right, - left (live, no restart)', stepper(m, 'home', 'logoShift', v.logoShift), { value: shiftWord(v) }),
             row('logoSize', 'stepper', 'Size', 'The logo\'s height on the cluster', stepper(m, 'home', 'logoSize', v.logoSize), { value: sizeWord(v) }),
         ],
         status: { line: st.text, tone: st.tone, signals: 'Drive mode: ' + (MODE_NAME[sigOf(m).mode] || 'none') + '; renderer: ' + rendererWord(sigOf(m), v) },

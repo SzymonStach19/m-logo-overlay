@@ -18,10 +18,9 @@ module.exports = [
         spec.settings.filter((s) => s.type === 'number').forEach((s) => assert.ok(s.steps.indexOf(s.default) >= 0, s.key));
         assert.strictEqual(spec.settings.filter((s) => s.key === 'logoOn')[0].default, false, 'off until turned on');
     }],
-    ['the strip: inside the panel, in its middle field, every Height step inside it', () => {
+    ['the layer: inside the panel, every Height step inside it', () => {
         const R = cfg.strip;
         assert.ok(R.x >= 0 && R.y >= 0 && R.x + R.w <= 1920 && R.y + R.h <= 720);
-        assert.ok(Math.abs(R.x + R.w / 2 - 960) < 1 && R.w <= 480, 'centred and narrow');
         spec.settings.filter((s) => s.key === 'logoLift')[0].steps.forEach((y) => assert.ok(y > 0 && y < R.h));
     }],
     ['the logo asset: rgba8 of its size, transparent edge, straight alpha', () => {

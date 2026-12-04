@@ -1,9 +1,9 @@
 'use strict';
 /**
  * M Logo Overlay - the M logo on BMW's own instrument cluster, for the plug-in hybrids that cannot code it on.
- * One layer on the cluster-render service's `panel` target (stages.js): a 400 x 720 strip down the middle, transparent
- * everywhere but the logo, so the stock cluster shows through. The logo's height and size are live uniforms (Home:
- * Height and Size), so moving it needs no rebuild. Built and confirmed by cluster-render's status (output.js, Horology
+ * One layer on the cluster-render service's `panel` target (stages.js) over the whole panel, transparent
+ * everywhere but the logo, so the stock cluster shows through. The logo's height, position across and size are live uniforms (Home:
+ * Height, Left / right, Size), so moving it needs no rebuild. Built and confirmed by cluster-render's status (output.js, Horology
  * Cluster's car-proven sequence), shown with u_alive 1 and the dead-man animation.
  * The logo is the least important thing on the cluster: another app's layer on the panel or the HUD (or the HUD wanted)
  * drops it, and it asks again cfg.yield.yieldMs after they are gone. BMW holding the panel, the kill file, a recent

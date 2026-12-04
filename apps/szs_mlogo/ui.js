@@ -61,13 +61,13 @@ function drawRow(cv, t, r, x, y, w, act) {
 function noteLine(cv, t, v) { if (v.note) txt(cv, v.note, X0 + 4, NOTE_Y, 22, toneOf(t, v.noteTone), { font: 'bold' }); }
 
 function homePage(cv, t, v, act, own) {
-    const S = t.sel || t.accent, top = own ? 52 : 48, ch = 150, c = v.card;
+    const S = t.sel || t.accent, top = own ? 52 : 48, ch = 120, c = v.card;
     cv.roundRect(X0, top, W, ch, 18, withAlpha('#ffffff', 0.05));
     cv.roundRect(X0, top, 8, ch, 4, c.on ? S : withAlpha('#ffffff', 0.15));
-    txt(cv, c.label, X0 + 40, top + 44, 28, t.text, { font: 'bold' });
-    txt(cv, c.on ? 'ON' : 'OFF', X0 + 38, top + 104, 56, c.on ? t.text : t.dim, { font: 'bold', spacing: 2 });
-    txt(cv, c.on ? c.state.text : own ? 'Press to put the M logo on the cluster' : '', X0 + 40, top + 136, 22, toneOf(t, c.state.tone), { font: 'bold' });
-    sw(cv, t, X0 + W - 40 - 140, top + ch / 2 - 35, 140, 70, c.on, true);
+    txt(cv, c.label, X0 + 40, top + 38, 26, t.text, { font: 'bold' });
+    txt(cv, c.on ? 'ON' : 'OFF', X0 + 38, top + 84, 44, c.on ? t.text : t.dim, { font: 'bold', spacing: 2 });
+    txt(cv, c.on ? c.state.text : own ? 'Press to put the M logo on the cluster' : '', X0 + 160, top + 84, 22, toneOf(t, c.state.tone), { font: 'bold' });
+    sw(cv, t, X0 + W - 40 - 120, top + ch / 2 - 30, 120, 60, c.on, true);
     if (own) cv.target(X0, top, W, ch, act(c.controls[0].writes), c.controls[0].key, 18);
     let ry = top + ch + 16;
     v.rows.forEach((r) => { drawRow(cv, t, r, X0, ry, W, act); ry += ROW_H + 10; });

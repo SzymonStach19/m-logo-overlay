@@ -5,9 +5,9 @@
  * [U] = unproven until the car. Node 8: plain ES2017 only.
  */
 module.exports = Object.freeze({
-    // the layer: a strip down the middle of the panel (1920 x 720), transparent except the logo. The logo moves
-    // inside it with a uniform (no rebuild); the strip stays in BMW's middle field, clear of the side widgets
-    strip: { x: 720, y: 0, w: 480, h: 720 },   // 480: the largest logo and its Strong halo fit
+    // the layer: the whole panel (1920 x 720), transparent except the logo, which moves inside it with a uniform
+    // (Height, Left / right: no rebuild). A bigger layer costs no renderer memory (only assets count)
+    strip: { x: 0, y: 0, w: 1920, h: 720 },
     safety: {
         errorLimit: 5,          // errors within errorWindowMs stop the logo (Shift Lights' rule)
         errorWindowMs: 10000,

@@ -8,7 +8,8 @@
  *   decide(s, now, since, cfg) -> { want, reason, since }: whether the logo may show now. Every condition must hold
  *                             for showHoldMs first; any failing one gives want false at once, with its reason
  *   boxOf(v, logo, cfg)       the logo's rect inside the strip layer [x, y, w, h] (layer px) from the settings:
- *                             centred across, its centre logoLift px above the panel's bottom edge, logoSize px high
+ *                             its centre logoShift px right of the panel's middle (negative: left) and logoLift px
+ *                             above its bottom edge, logoSize px high; kept inside the layer with its shadow
  *   shadowOf(v, box)          the shadow under the logo [dx, dy (px), mask 0|1, opacity], from the Shadow setting and the
  *                             logo's drawn height (it scales with Size)
  *   levelOf(v)                the brightness 0..1
@@ -82,10 +83,11 @@ function decide(s, now, since, cfg) {
 /** The logo's rect in the strip (layer px): logo = { w, h, pad } of the asset (pad: its transparent border). */
 function boxOf(v, logo, cfg) {
     const R = cfg.strip, drawnH = Math.max(8, Number(v.logoSize) || 40);
-    const k = drawnH / (logo.h - 2 * logo.pad), w = logo.w * k, h = logo.h * k;
-    const cy = R.y + R.h - (Number(v.logoLift) || 0) - R.y;
+    const k = drawnH / (logo.h - 2 * logo.pad), w = logo.w * k, h = logo.h * k, m = (logo.haloPad || 0) * k;
+    const cx = 960 - R.x + (Number(v.logoShift) || 0), cy = 720 - R.y - (Number(v.logoLift) || 0);
+    const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
     const r = (x) => Math.round(x * 100) / 100;
-    return [r((R.w - w) / 2), r(Math.max(-h / 2, Math.min(R.h - h / 2, cy - h / 2))), r(w), r(h)];
+    return [r(clamp(cx - w / 2, m, R.w - w - m)), r(clamp(cy - h / 2, -h / 2, R.h - h / 2)), r(w), r(h)];
 }
 
 // [dx, dy] as shares of the logo's drawn height, the mask (0 the soft one, 1 the halo), the opacity: Light a soft drop

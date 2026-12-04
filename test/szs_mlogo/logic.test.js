@@ -47,8 +47,12 @@ module.exports = [
     ['boxOf: centred across the strip, Size is the drawn logo height, Height lifts its centre', () => {
         const b = L.boxOf({ logoLift: 120, logoSize: 40 }, LOGO, cfg), k = 40 / (LOGO.h - 2 * LOGO.pad);
         assert.ok(Math.abs(b[3] - LOGO.h * k) < 0.01 && Math.abs(b[2] - LOGO.w * k) < 0.01);
-        assert.ok(Math.abs(b[0] + b[2] / 2 - cfg.strip.w / 2) < 0.01, 'centred');
-        assert.ok(Math.abs(b[1] + b[3] / 2 - (720 - 120)) < 0.01, 'centre 120 px above the bottom');
+        assert.ok(Math.abs(cfg.strip.x + b[0] + b[2] / 2 - 960) < 0.01, 'centred');
+        const right = L.boxOf({ logoLift: 120, logoSize: 40, logoShift: 300 }, LOGO, cfg);
+        assert.ok(Math.abs(right[0] - b[0] - 300) < 0.01, '+ moves it right');
+        const far = L.boxOf({ logoLift: 120, logoSize: 124, logoShift: -2000 }, LOGO, cfg);
+        assert.ok(far[0] >= LOGO.haloPad * far[2] / LOGO.w - 0.01, 'kept inside with its halo');
+        assert.ok(Math.abs(cfg.strip.y + b[1] + b[3] / 2 - (720 - 120)) < 0.01, 'centre 120 px above the bottom');
         const up = L.boxOf({ logoLift: 300, logoSize: 40 }, LOGO, cfg);
         assert.ok(up[1] < b[1], '+ moves it up');
     }],
