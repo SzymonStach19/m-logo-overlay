@@ -20,10 +20,14 @@ const { createOutput } = require('./output');
 const { createDiag } = require('./diaglog');
 const { ClusterRender } = require('./cluster_render_client');
 const { createUi } = require('./ui');
+const { createPlace } = require('./place');
 const P = require('./pages');
 
 const FES = 'de.bmw.infotainment.drivingexcitement.FES';
+/** Test hooks (never used on the car). */
+const hooks = {};
 
+module.exports = { hooks };
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
@@ -35,13 +39,17 @@ mgu.run({
             log.info('kill switch file: ' + killPath);
             const diag = createDiag(ctx.dataDir, cfg.diagLogKb);
             diag('start: M Logo Overlay ' + ((ctx.spec && ctx.spec.version) || '?') + ', node ' + process.version);
-            const get = (k) => settings.get(k);
             const schema = settings.schema || (ctx.spec && ctx.spec.settings) || [];
+            // Height and Left / right: the app's own file (place.js), so BMW's settings menu has no huge drop-downs
+            const legacy = {};
+            try { const old = settings.get('logoLift'); if (typeof old === 'number') legacy.logoLift = old; } catch (e) { /* none saved */ }
+            const place = createPlace({ fs, dir: ctx.dataDir, cfg, legacy, log });
+            const get = (k) => (place.has(k) ? place.values()[k] : settings.get(k));
             const warned = Object.create(null);
             const read = () => {
                 const r = L.readSettings(get, schema);
                 r.bad.forEach((k) => { if (!warned[k]) { warned[k] = true; log.warn('settings: ' + k + ' was not valid, using ' + JSON.stringify(r.values[k])); } });
-                return r.values;
+                return Object.assign({}, r.values, place.values());
             };
             let v = read();
             const memory = ST.memoryOf(cfg);
@@ -92,7 +100,8 @@ mgu.run({
                     lastError: st.lastError, others: st.others, busy: st.busy, killed, tripped: safety.tripped(), build: st.build,
                     release: release && (release.pending || !st.release || release.at >= st.release.at) ? release : st.release };
             }
-            const model = () => ({ get, schema, cfg, reason: dec.reason, version: (ctx.spec && ctx.spec.version) || '', sig: sigNow(), memory });
+            const placeSteps = { logoLift: place.steps('logoLift'), logoShift: place.steps('logoShift') };
+            const model = () => ({ get, schema, cfg, reason: dec.reason, version: (ctx.spec && ctx.spec.version) || '', sig: sigNow(), memory, place: place.values(), placeSteps });
 
             function tick() {
                 const now = Date.now(), st = output.status();
@@ -137,7 +146,12 @@ mgu.run({
                 return ui.image('MAIN_GFX', cv);
             });
             function changed() { if (!drawQueued) { drawQueued = true; setTimeout(draw, 0); } }
-            const act = (writes) => guard('ui ' + writes.map((w) => w[0]).join(' '), () => { writes.forEach((w) => settings.set(w[0], w[1])); });
+            const act = (writes) => guard('ui ' + writes.map((w) => w[0]).join(' '), () => {
+                let moved = false;
+                writes.forEach((w) => { if (place.has(w[0])) moved = place.set(w[0], w[1]) || moved; else settings.set(w[0], w[1]); });
+                if (moved) { v = read(); tick(); changed(); }    // a new place goes out at once (a live uniform)
+            });
+            hooks.act = act;      // the tests press the Home buttons through this
 
             let wasOn = v.logoOn === true;
             settings.onChange(guard('settings', (key, value) => {

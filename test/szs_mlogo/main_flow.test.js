@@ -29,7 +29,9 @@ async function until(fn, ms, what) {
 process.setMaxListeners(100);
 
 let seq = 0;
-async function start(saved) {
+async function start(saved, opts) {
+    const o = opts || {};
+    let lastCv = null, tabFn = null;
     const sock = path.join(os.tmpdir(), 'ml-main-' + process.pid + '-' + (++seq) + '.sock');
     const msgs = [], lines = [], subs = {}, values = {}, listeners = [];
     SPEC.settings.forEach((s) => { values[s.key] = s.default; });
@@ -40,8 +42,16 @@ async function start(saved) {
     const signals = { watch: (iface, inst, h) => { (subs[iface] = subs[iface] || []).push(h); return Promise.resolve({ iface, available: true, error: null }); } };
     const ctx = {
         settings, log, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ml-data-')), spec: SPEC, signals,
-        ui: { isVisible: () => true, onVisible: () => {}, onClick: () => {}, image: () => Promise.resolve(), open: () => Promise.resolve() },
-        loop: () => {}, theme: () => themes.theme('m_tricolour'), canvas: (w, h) => new Recorder(w, h, { textScale: 1 }).reset(),
+        ui: { isVisible: () => true, onVisible: () => {}, onClick: () => {}, image: (n, cv) => { lastCv = cv; return Promise.resolve(); }, open: () => Promise.resolve() },
+        loop: () => {}, theme: () => themes.theme('m_tricolour'), onTab: (fn) => { tabFn = fn; },
+        canvas: (w, h) => {
+            const r = new Recorder(w, h, { textScale: 1 }).reset();
+            if (!o.own) return r;
+            r.own = true; r.chrome = { tabs: null }; r.drawn = [];
+            const text = r.text.bind(r);
+            r.text = function (str) { r.drawn.push(String(str)); return text.apply(null, arguments); };
+            return r;
+        },
     };
     const realResolve = Module._resolveFilename;
     Module._resolveFilename = function (req, parent) {
@@ -65,9 +75,13 @@ async function start(saved) {
     const live = () => msgs.filter((m) => m.op === 'layer' && appOf(m.conn) === 'szs_mlogo' && !msgs.some((d) => d.op === 'drop' && d.ref === m.ref && d.conn === m.conn));
     const shown = () => live().some((l) => msgs.some((x) => x.conn === l.conn && x.ref === l.ref && x.op === 'uniform' && x.name === 'u_alive' && String(x.v) === '1'));
     return {
-        settings, lines, msgs, fake, sock, live, shown, appOf,
+        settings, lines, msgs, fake, sock, live, shown, appOf, dataDir: ctx.dataDir,
         mode: (raw) => (subs[FES] || []).forEach((h) => h.statusFESVehicleDynamicSwitchHMI({ actualValueModeDrivingExperience: raw })),
         boxes: () => msgs.filter((m) => m.op === 'uniform' && m.name === 'u_box').map((m) => String(m.v).split(' ').map(Number)),
+        page: async (i) => { tabFn(i); await wait(30); },
+        screen: () => (lastCv && lastCv.drawn ? lastCv.drawn.join('\n') : ''),
+        targets: () => (lastCv && lastCv.targets ? lastCv.targets.map((t) => t.key) : []),
+        press: async (key) => { const t = lastCv && lastCv.targets.filter((x) => x.key === key)[0]; if (!t) throw new Error('no control ' + key + ' in ' + (lastCv ? lastCv.targets.map((x) => x.key).join(' ') : '-')); t.run(); await wait(30); },
         done: () => new Promise((res) => { settings.set('logoOn', false); setTimeout(() => fake.close(res), 30); }),
     };
 }
@@ -92,15 +106,37 @@ module.exports = [
         assert.deepStrictEqual(a.map((x) => [x.format, x.sampling]), [['rgba8', 'bilinear'], ['r8', 'bilinear'], ['r8', 'bilinear']]);
         await r.done();
     }],
-    ['Height and Size move the logo live: a new u_box, no new layer', async () => {
-        const r = await start({ logoOn: true });
+    ['the Home page: every control is a focus target the controller can reach, no draw error', async () => {
+        const r = await start({}, { own: true });
+        await wait(60);
+        const keys = r.targets();
+        ['home:logoOn', 'home:logoLift:-', 'home:logoLift:+', 'home:logoShift:-', 'home:logoShift:+', 'home:logoSize:-', 'home:logoSize:+']
+            .forEach((k) => assert.ok(keys.indexOf(k) >= 0, k + ' missing from ' + keys.join(' ')));
+        for (let i = 1; i < 4; i++) { await r.page(i); assert.ok(r.screen().length > 0, 'page ' + i + ' drawn'); }
+        await r.page(1);
+        assert.ok(r.targets().indexOf('look:shadow:strong') >= 0, r.targets().join(' '));
+        assert.ok(!r.lines.some((x) => /^ERR/.test(x)), r.lines.filter((x) => /^ERR/.test(x)).join('\n'));
+        await r.done();
+    }],
+    ['Height and Left / right: 10 px a press, live (a new u_box, no new layer), kept in place.json', async () => {
+        const r = await start({ logoOn: true }, { own: true });
         await until(r.shown, 5000, 'the logo');
         const layers = r.msgs.filter((m) => m.op === 'layer').length, b0 = r.boxes().slice(-1)[0];
-        r.settings.set('logoLift', 300);
-        await until(() => { const b = r.boxes().slice(-1)[0]; return b && b[1] < b0[1]; }, 2000, 'the logo moved up');
-        r.settings.set('logoSize', 64);
+        await r.press('home:logoLift:+');
+        await until(() => { const b = r.boxes().slice(-1)[0]; return b && Math.abs(b0[1] - b[1] - 10) < 0.01; }, 2000, 'the logo 10 px up');
+        await r.press('home:logoShift:-');
+        await until(() => { const b = r.boxes().slice(-1)[0]; return b && Math.abs(b0[0] - b[0] - 10) < 0.01; }, 2000, 'the logo 10 px left');
+        await r.press('home:logoSize:+');
         await until(() => { const b = r.boxes().slice(-1)[0]; return b && b[3] > b0[3]; }, 2000, 'the logo bigger');
         assert.strictEqual(r.msgs.filter((m) => m.op === 'layer').length, layers, 'no rebuild');
+        assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(r.dataDir, 'place.json'), 'utf8')), { logoLift: 170, logoShift: -10 });
+        await r.done();
+    }],
+    ['place.json comes back at the next start; an old saved Height carries over', async () => {
+        const r = await start({ logoOn: true, logoLift: 300 }, { own: true });
+        await until(r.shown, 5000, 'the logo');
+        const b = r.boxes().slice(-1)[0];
+        assert.ok(Math.abs(b[1] + b[3] / 2 - (720 - 300)) < 0.01, 'the old Height');
         await r.done();
     }],
     ['another app on the panel: the logo gives way, and comes back after it is gone', async () => {

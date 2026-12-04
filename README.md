@@ -14,15 +14,17 @@ przezroczysta wszędzie poza samym logo.
 | Strona | Ustawienie | Co robi |
 |---|---|---|
 | Home | **M logo on the cluster** | włącza i wyłącza logo (domyślnie wyłączone) |
-| Home | **Height** | wysokość logo, czyli o ile jego środek jest nad dolną krawędzią panelu, od 40 do 680 px co 20 px, plus 550 (domyślnie 160) |
-| Home | **Left / right** | przesunięcie logo w poziomie od środka panelu, od −720 do +720 px co 20 px (domyślnie 0, czyli środek) |
+| Home | **Height** | wysokość logo, czyli o ile jego środek jest nad dolną krawędzią panelu, od 20 do 700 px co 10 px (domyślnie 160) |
+| Home | **Left / right** | przesunięcie logo w poziomie od środka panelu, od −800 do +800 px co 10 px (domyślnie 0, czyli środek) |
 | Home | **Size** | wysokość logo od 24 do 124 px (domyślnie 40) |
 | Look | **Shadow** | cień za logo: *Off*, *Light* (domyślnie: miękki cień w prawo i w dół) albo *Strong* (ciemna poświata dookoła, jak przy znaczku eDrive BMW), skalowany z rozmiarem |
 | Look | **Brightness** | jasność od 20 do 100 % |
 | Look | **When to show** | *Always*, *Not in Sport modes* (w trybach Sport miejsce na Horology lub M Hybrid) albo *Sport and above* |
 | Safety | — | sygnały, stan renderera, inne aplikacje na zegarach, bezpieczniki |
 
-Wysokość, położenie w poziomie i rozmiar to uniformy shadera. Zmiana od razu przesuwa logo na zegarach, bez przebudowy warstwy.
+Wysokość, położenie w poziomie i rozmiar to uniformy shadera. Wysokość i lewo/prawo są zapisywane we własnym
+pliku aplikacji (`place.json`), a nie w ustawieniach iDrive: kit robi z każdego ustawienia liczbowego listę w menu BMW
+(wiersz na wartość), a lista 73 wartości w 0.1.2 psuła pokrętło w aplikacji. Zmieniasz je tylko przyciskami − / + na Home. Zmiana od razu przesuwa logo na zegarach, bez przebudowy warstwy.
 
 ![Większe logo wyżej (Height 360, Size 96)](docs/preview-big.png)
 

@@ -21,7 +21,7 @@ module.exports = [
     ['the layer: inside the panel, every Height step inside it', () => {
         const R = cfg.strip;
         assert.ok(R.x >= 0 && R.y >= 0 && R.x + R.w <= 1920 && R.y + R.h <= 720);
-        spec.settings.filter((s) => s.key === 'logoLift')[0].steps.forEach((y) => assert.ok(y > 0 && y < R.h));
+        assert.ok(cfg.place.lift.min > 0 && cfg.place.lift.max < R.h);
     }],
     ['the logo asset: rgba8 of its size, transparent edge, straight alpha', () => {
         const px = ST.logoPixels(), L = ST.LOGO;
@@ -30,6 +30,10 @@ module.exports = [
         let opaque = 0;
         for (let i = 3; i < px.length; i += 4) if (px[i] === 255) opaque++;
         assert.ok(opaque > L.w * L.h * 0.2, 'mostly drawn: ' + opaque);
+    }],
+    ['no drop-down in BMW\'s settings menu longer than 20 rows (the 73-row one left the controller dead)', () => {
+        spec.settings.forEach((s) => assert.ok((s.steps || s.options || []).length <= 20, s.key + ': ' + (s.steps || s.options || []).length));
+        assert.ok(!spec.settings.some((s) => s.key === 'logoLift' || s.key === 'logoShift'), 'Height and Left / right live in place.json');
     }],
     ['renderer memory under the budget', () => {
         assert.strictEqual(ST.memoryOf(cfg), (ST.LOGO.w * ST.LOGO.h * 4 + 2 * ST.HALO.w * ST.HALO.h) * 2);

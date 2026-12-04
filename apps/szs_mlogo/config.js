@@ -8,6 +8,12 @@ module.exports = Object.freeze({
     // the layer: the whole panel (1920 x 720), transparent except the logo, which moves inside it with a uniform
     // (Height, Left / right: no rebuild). A bigger layer costs no renderer memory (only assets count)
     strip: { x: 0, y: 0, w: 1920, h: 720 },
+    // where the logo sits (place.js, <data dir>/place.json; not app.json settings, see there): its centre lift px above
+    // the panel's bottom edge, shift px right of its middle (negative: left), in 10 px steps
+    place: {
+        lift: { min: 20, max: 700, step: 10, def: 160 },
+        shift: { min: -800, max: 800, step: 10, def: 0 },
+    },
     safety: {
         errorLimit: 5,          // errors within errorWindowMs stop the logo (Shift Lights' rule)
         errorWindowMs: 10000,

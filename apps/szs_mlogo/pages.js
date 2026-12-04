@@ -4,7 +4,8 @@
  * look (Shift Lights 0.4.0's control model: header tabs, rows with a label, a one-line description and a toggle,
  * pills or a stepper). Option ids come from app.json (m.schema).
  *
- * m = { get, schema, cfg, reason (logic.decide's), version, sig (main.js sigNow) }
+ * m = { get, schema, cfg, reason (logic.decide's), version, sig (main.js sigNow), place ({ logoLift, logoShift }),
+ *       placeSteps ({ key: [values] }) }
  * A control: { key ('<page>:<setting>[:<option>|:-|:+]'), text, on, end, writes: [[setting, value], ...] }
  * A row: { id, kind: 'toggle' | 'pills' | 'stepper', label, desc, tone, value, enabled, controls }
  */
@@ -22,7 +23,7 @@ const WHEN_DESC = {
 const IFACE_WORD = { present: 'present', waiting: 'waiting for the car', missing: 'missing (no answer)', unoffered: 'not offered on this unit' };
 
 const safe = (get) => (k) => { try { return get(k); } catch (e) { return undefined; } };
-const itemOf = (m, key) => (m.schema || []).filter((s) => s.key === key)[0] || { key, options: [], steps: [] };
+const itemOf = (m, key) => (m.schema || []).filter((s) => s.key === key)[0] || (m.placeSteps && m.placeSteps[key] ? { key, options: [], steps: m.placeSteps[key] } : { key, options: [], steps: [] });
 const writeOf = (m, key, v) => (safe(m.get)(key) === v ? [] : [[key, v]]);
 const toggle = (page, key, on) => [{ key: page + ':' + key, on, writes: [[key, !on]] }];
 const row = (id, kind, label, desc, controls, more) => Object.assign({ id, kind, label, desc, enabled: true, controls }, more);
@@ -45,7 +46,8 @@ function pills(m, page, key, eff) {
     const short = SHORT[key] || {};
     return (itemOf(m, key).options || []).map((o) => ({ key: page + ':' + key + ':' + o[0], text: short[o[0]] || o[1], on: o[0] === eff, writes: writeOf(m, key, o[0]) }));
 }
-const settingsOf = (m) => L.readSettings(m.get, m.schema).values;
+/** The settings with where the logo sits (place.js: m.place). */
+const settingsOf = (m) => Object.assign({}, L.readSettings(m.get, m.schema).values, m.place || {});
 const sigOf = (m) => m.sig || {};
 
 function statusOf(m) {
