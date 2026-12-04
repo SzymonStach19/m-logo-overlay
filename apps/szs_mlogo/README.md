@@ -1,0 +1,16 @@
+# M Logo Overlay (`szs_mlogo`) 0.1.0
+
+The M logo on BMW's own cluster (plug-in hybrids cannot code it on). One transparent 400 x 720 strip layer on the
+cluster-render `panel` target; the logo moves inside it with a uniform (Home: Height, Size). Gives way to any other app
+on the panel or the HUD. See the repository README (Polish) for everything else.
+
+| File | What |
+|---|---|
+| main.js | the loop: settings, the drive mode, decide, show / update / drop, the pages |
+| logic.js | pure: drive mode, When to show, decide(), boxOf() |
+| stages.js, shader.js | the one layer and its fragment shader |
+| logo_px.js | the logo, rgba8 352 x 128 deflated (tools/make-logo.py) |
+| output.js, renderer.js | the staged build and the renderer's status (from Horology Cluster) |
+| safety.js, diaglog.js | guard, kill file, error trip; the diag log |
+| pages.js, ui.js | the centre screen |
+| cluster_render_client.js | pinned, unmodified (NOTICE) |

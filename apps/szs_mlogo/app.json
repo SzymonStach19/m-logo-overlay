@@ -1,0 +1,47 @@
+{
+  "id": "szs_mlogo",
+  "title": "M Logo Overlay",
+  "description": "Puts the M logo on BMW's own instrument cluster (plug-in hybrids cannot code it on): everything else stays the stock cluster. Height and size set on the centre screen. Off until you turn it on",
+  "version": "0.1.0",
+  "mguAppStartType": "autostart",
+  "vendor": "custom",
+  "loggingId": "OAML",
+  "iconGlyph": "M",
+  "signals": {
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "statusFESVehicleDynamicSwitchHMI": "s",
+      "_optional": "the drive mode, for When to show (Always needs none)"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "M Logo Overlay",
+      "buttons": [
+        ["BTN_LOGO", "Logo on/off"],
+        ["BTN_ALL", "Settings"]
+      ]
+    }
+  ],
+  "settings": [
+    { "key": "logoOn", "label": "M logo on the cluster", "type": "bool", "default": false },
+    {
+      "key": "logoLift", "label": "Height (px up from the bottom)", "type": "number", "unit": "px", "default": 160, "markDefault": true,
+      "steps": [40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480, 500, 520, 540, 560, 580, 600, 620, 640, 660, 680]
+    },
+    {
+      "key": "logoSize", "label": "Size (px high)", "type": "number", "unit": "px", "default": 40, "markDefault": true,
+      "steps": [24, 28, 32, 36, 40, 48, 56, 64, 80, 96, 112, 124]
+    },
+    {
+      "key": "shadow", "label": "Shadow", "type": "choice", "default": "light",
+      "options": [["off", "Off"], ["light", "Light"], ["strong", "Strong"]]
+    },
+    { "key": "bright", "label": "Brightness", "type": "number", "unit": "%", "default": 100, "markDefault": true, "steps": [20, 40, 60, 80, 100] },
+    {
+      "key": "whenToShow", "label": "When to show", "type": "choice", "default": "always",
+      "options": [["always", "Always"], ["comfort", "Not in Sport modes"], ["sport", "Sport and above"]]
+    }
+  ]
+}
