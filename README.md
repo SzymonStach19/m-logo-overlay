@@ -52,8 +52,8 @@ app. The − / + buttons on Home change them, and the logo moves at once.
 
 ## Status
 
-In the car (X5 xDrive45e) the logo and BMW's widget show together with BMW's map and with Waze. A route and the seat-belt
-warning have so far been checked on a computer only.
+In the car (X5 xDrive45e) the logo and BMW's widget show together with BMW's map and with Waze, and during a route the logo
+stays in the turn arrow's place. The seat-belt warning has so far been checked on a computer only.
 
 ## Install and remove
 
