@@ -294,7 +294,7 @@ module.exports = [
         ['home:logoOn', 'home:logoLift:-', 'home:logoLift:+', 'home:logoShift:-', 'home:logoShift:+', 'home:logoSize:-', 'home:logoSize:+']
             .forEach((k) => assert.ok(keys.indexOf(k) >= 0, k + ' missing from ' + keys.join(' ')));
         for (let i = 1; i < 4; i++) { await r.page(i); assert.ok(r.screen().length > 0, 'page ' + i + ' drawn'); }
-        assert.ok(/M Logo Overlay \d/.test(r.screen()), r.screen());
+        assert.ok(/M Logo \d/.test(r.screen()), r.screen());
         await r.page(2);
         assert.ok(/turn arrow's place: offered by the renderer/.test(r.screen()), r.screen());
         await r.page(1);

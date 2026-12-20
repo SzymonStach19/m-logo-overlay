@@ -1,6 +1,6 @@
 # M Logo Place (`szs-logo-slot`)
 
-The part of M Logo Overlay that gives the logo a place of its own on the cluster: the one BMW's turn arrow has during a
+The part of M Logo that gives the logo a place of its own on the cluster: the one BMW's turn arrow has during a
 route, and the car's own badge without one. There BMW's own widget (media, trip, range) stays on the cluster beside the
 logo, with BMW's map and with Waze. Without this part the logo goes over Waze's map or over the whole cluster, and over the
 whole cluster BMW takes its widget away.
@@ -21,7 +21,7 @@ has `cluster-render.service` start it. The installed files are not touched.
 | `start-cluster-render` | becomes the modified renderer, or the installed one: when the Store has installed another version of cluster-render since, while this part is being removed, and for the rest of the drive when the modified one has started three times within a minute |
 | `activate`, `deactivate`, `check.sh` | run by the Store after the install and before the removal: the change takes effect at once, is checked, and is taken back if the check fails |
 
-Removing **M Logo Place** in the Store (after M Logo Overlay, which needs it) puts the installed renderer back. `guide_badge = 0` in
+Removing **M Logo Place** in the Store (after M Logo, which needs it) puts the installed renderer back. `guide_badge = 0` in
 `/var/opt/cluster-render/cluster-render.local.conf` turns only the new place off.
 
 ## The rules of that place

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * logic.js - the pure parts of M Logo Overlay (no I/O, Node 8).
+ * logic.js - the pure parts of M Logo (no I/O, Node 8).
  *
  *   driveModeOf(raw)          FES statusFESVehicleDynamicSwitchHMI.actualValueModeDrivingExperience ->
  *                             'sportplus' | 'sportind' | 'sport' | 'comfort' | null (Horology Cluster's decoding)

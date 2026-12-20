@@ -1,6 +1,6 @@
 'use strict';
 /* ===================== EDIT HERE =====================
- * Every tunable of M Logo Overlay. app.json settings only pick between the choices drawn from here;
+ * Every tunable of M Logo. app.json settings only pick between the choices drawn from here;
  * test/szs_mlogo/manifest.test.js checks app.json's defaults against this file.
  * [U] = unproven until the car. Node 8: plain ES2017 only.
  */

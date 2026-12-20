@@ -1,8 +1,8 @@
-# M Logo Overlay (`szs_mlogo`) 0.2.0
+# M Logo (`szs_mlogo`) 0.2.1
 
 The M logo on BMW's own cluster (plug-in hybrids cannot code it on). One small picture through cluster-render: in the place
 of BMW's turn arrow where the service offers it (the Store's M Logo Place, `native/szs-logo-slot`, installed with the app),
-else over Waze's map, else over the whole cluster. See the repository README (Polish) for everything else.
+else over Waze's map, else over the whole cluster. See the repository README for everything else.
 
 | File | What |
 |---|---|

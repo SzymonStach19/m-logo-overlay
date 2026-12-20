@@ -1,8 +1,8 @@
 {
   "id": "szs_mlogo",
-  "title": "M Logo Overlay",
+  "title": "M Logo",
   "description": "Puts the M logo on BMW's own instrument cluster (plug-in hybrids cannot code it on), with BMW's map and with Waze: everything else stays the stock cluster. Height and size set on the centre screen. Off until you turn it on",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "mguAppStartType": "autostart",
   "vendor": "custom",
   "loggingId": "OAML",
@@ -17,7 +17,7 @@
     {
       "name": "MAIN",
       "kind": "canvas",
-      "title": "M Logo Overlay",
+      "title": "M Logo",
       "buttons": [
         ["BTN_LOGO", "Logo on/off"],
         ["BTN_ALL", "Settings"]

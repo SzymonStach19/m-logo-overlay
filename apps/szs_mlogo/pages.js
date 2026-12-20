@@ -131,7 +131,7 @@ function safety(m) {
 }
 function about(m) {
     return {
-        id: 'about', note: 'M Logo Overlay ' + (m.version || ''), noteTone: 'dim',
+        id: 'about', note: 'M Logo ' + (m.version || ''), noteTone: 'dim',
         blocks: [
             { title: 'What it does', lines: [
                 'Plug-in hybrids cannot code BMW\'s M logo on the cluster.',
@@ -141,7 +141,7 @@ function about(m) {
             { title: 'BMW\'s widget beside it', lines: ['It stays where the logo has the turn arrow\'s place,', 'and over Waze\'s map. Elsewhere the cluster takes it away.'] },
         ],
         right: [
-            { title: 'Remove safely', lines: ['Store > M Logo Overlay > Remove, then M Logo Place.', 'Never kill or restart it by hand.'] },
+            { title: 'Remove safely', lines: ['Store > M Logo > Remove, then M Logo Place.', 'Never kill or restart it by hand.'] },
             { title: 'With Horology / M Hybrid', lines: ['The logo gives way to them. Without a place of its', 'own they wait for it: see When to show.'] },
         ],
     };

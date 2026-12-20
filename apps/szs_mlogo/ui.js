@@ -126,7 +126,7 @@ function createUi() {
         tab(i) { if (typeof i === 'number' && Math.floor(i) === i && i >= 0 && i < P.PAGES.length) page = i; },
         draw(cv, t, m, act) {
             const own = !!cv.own, a = act || (() => () => {});
-            if (!own) { G.frame(cv, t, ['M Logo Overlay'], 0, []); homePage(cv, t, P.view(0, m), a, false); return; }
+            if (!own) { G.frame(cv, t, ['M Logo'], 0, []); homePage(cv, t, P.view(0, m), a, false); return; }
             G.frame(cv, t, P.PAGES, page, []);
             const v = P.view(page, m);
             if (v.id === 'home') homePage(cv, t, v, a, true);

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * M Logo Overlay - the M logo on BMW's own instrument cluster, for the plug-in hybrids that cannot code it on.
+ * M Logo - the M logo on BMW's own instrument cluster, for the plug-in hybrids that cannot code it on.
  * One small picture through the cluster-render service (output.js, mlogo.js); everything else stays BMW's cluster. Where
  * it goes (spot.js): in the place of BMW's turn arrow and of the car's own badge, where the service offers it; else over
  * Waze's map; else over the whole cluster. Height, Left / right and Size (Home) count from the whole cluster in all three.
@@ -35,7 +35,7 @@ mgu.run({
             const killPath = safety.killFile(ctx.dataDir);
             log.info('kill switch file: ' + killPath);
             const diag = createDiag(ctx.dataDir, cfg.diagLogKb);
-            diag('start: M Logo Overlay ' + ((ctx.spec && ctx.spec.version) || '?') + ', node ' + process.version);
+            diag('start: M Logo ' + ((ctx.spec && ctx.spec.version) || '?') + ', node ' + process.version);
             const schema = settings.schema || (ctx.spec && ctx.spec.settings) || [];
             // Height and Left / right: the app's own file (place.js), so BMW's settings menu has no huge drop-downs
             const legacy = {};

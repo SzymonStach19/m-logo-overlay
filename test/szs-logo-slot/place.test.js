@@ -143,6 +143,7 @@ module.exports = [
         assert.ok(t && t.path === 'native/szs-logo-slot/package' && t.optional === true && t.uninstallable === true);
         assert.deepStrictEqual(t.mguHmi, ['ID7']);
         assert.strictEqual(repo.apps.requires[spec.id], spec.version, 'the app brings this version along');
-        assert.strictEqual(t.description, spec.description);
+        // the package keeps the app's old name until its next version: a change there would have every car install it again
+        assert.strictEqual(t.description, spec.description.replace('M Logo Overlay', 'M Logo'));
     }],
 ];
