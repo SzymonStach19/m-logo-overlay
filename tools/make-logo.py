@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tools/m-logo.png -> apps/szs_mlogo/logo_px.js: the logo the renderer draws, as one rgba8 asset.
 
-The logo is scaled to LOGO_H px high (the largest size the app draws, so the shader only ever scales it down),
+The logo is scaled to LOGO_H px high (the largest size the app draws, so mlogo.js only ever scales it down),
 its colour bled into the transparent pixels around it (bilinear sampling of straight alpha then never pulls in
 black at the edges), and stored as deflated RGBA in base64 (Node 8's zlib inflates it at start).
 Run it again after changing tools/m-logo.png:  python3 tools/make-logo.py

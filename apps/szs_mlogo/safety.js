@@ -5,12 +5,12 @@
  *
  *   guard(name, fn)  fn wrapped: a throw (or a rejected promise) is logged and counted, never rethrown.
  *                    errorLimit errors within errorWindowMs trip the safety: onTrip handlers run once
- *                    (output drops everything) and tripped() stays true until reset().
- *   onError(fn)      fn(name) after every recorded error: main.js drops the cover at once and restarts its hold.
+ *                    (the logo goes) and tripped() stays true until reset().
+ *   onError(fn)      fn(name) after every recorded error: main.js hides the logo at once and restarts its hold.
  *   lastErrorAt()    when the last error was recorded (now()'s clock), or null.
  *   pollKill(fs, p)  true while the kill file exists; a check that fails counts as killed (output off is
  *                    the safe side, KB-ANY-181).
- * Copy of apps/adam_shiftlights/safety.js with M Track wording, plus onError and lastErrorAt.
+ * From apps/adam_shiftlights/safety.js, plus onError and lastErrorAt.
  */
 const path = require('path');
 
@@ -32,7 +32,7 @@ function createSafety(o) {
         errs.forEach((fn) => { try { fn(name); } catch (x) { /* an error handler must not throw either */ } });
         if (!isTripped && errors.length >= S.errorLimit) {
             isTripped = true;
-            try { log.error('STOPPED after ' + errors.length + ' errors in ' + S.errorWindowMs + ' ms: the cover is off until Cover the cluster is turned off and on'); } catch (x) { /* ignore */ }
+            try { log.error('STOPPED after ' + errors.length + ' errors in ' + S.errorWindowMs + ' ms: the logo is off until it is turned off and on'); } catch (x) { /* ignore */ }
             trips.forEach((fn) => { try { fn(); } catch (x) { /* a trip handler must not throw either */ } });
         }
     }

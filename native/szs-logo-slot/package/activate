@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SzymonStach19
+#
+# Run by the Store, as root, once this part is installed. The cluster renderer that is running changes to the one with a
+# place for the M logo; one that is not running does so when it starts. Starts counted before now do not count any more.
+read -r now rest < /proc/uptime
+echo "on ${now%.*}" > /run/szs-logo-slot || exit 1
+systemctl try-restart cluster-render.service

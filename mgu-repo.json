@@ -6,7 +6,7 @@
     "exclude": ["_template"],
     "icon": "icon.png",
     "mguHmi": ["ID7"],
-    "requires": { "idrive7-renderd": "2.1.7", "mgu-inputgate": "1.0.0", "cluster-render": "0.4.0" },
+    "requires": { "idrive7-renderd": "2.1.7", "mgu-inputgate": "1.0.0", "cluster-render": "0.4.0", "szs-logo-slot": "0.1.0" },
     "build": {
       "python": "kit/tools/build.py",
       "args": ["{id}"],
@@ -14,5 +14,16 @@
       "output": "dist/{id}@{version}.tgz",
       "shared": ["kit"]
     }
-  }
+  },
+  "tools": [
+    {
+      "id": "szs-logo-slot",
+      "path": "native/szs-logo-slot/package",
+      "title": "M Logo Place",
+      "description": "The part of M Logo Overlay that gives the logo the place of BMW's turn arrow, so BMW's own widget stays on the cluster beside it, with BMW's map and with Waze. It runs cluster-render 0.10.0 with that place added, in place of the installed one; removing it puts the installed one back. Installed together with the app.",
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": ["ID7"]
+    }
+  ]
 }

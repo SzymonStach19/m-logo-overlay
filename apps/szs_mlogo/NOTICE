@@ -4,7 +4,7 @@ native/cluster-render/js/cluster_render_client.js from https://github.com/robert
 793da1ec9c8f761fe9aa319cddb48544bada40b6; its source is available there. tools/check.sh checks its
 sha256 against that commit's copy.
 
-output.js, renderer.js, safety.js, diaglog.js and ui.js come from Horology Cluster (SzymonStach19/horology-cluster, MIT).
+safety.js, diaglog.js and ui.js come from Horology Cluster (SzymonStach19/horology-cluster, MIT).
 
 The M logo (logo_px.js, tools/m-logo.png) is a trademark of BMW AG, shown only on the owner's own BMW cluster. This
 app is unofficial and not affiliated with BMW.

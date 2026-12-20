@@ -1,0 +1,20 @@
+M Logo Place (szs-logo-slot)
+Copyright (C) 2026 SzymonStach19
+
+cluster-render and cluster-render-idrive7 are a modified version of cluster-render 0.10.0,
+Copyright (C) 2026 Robert Nisipeanu, https://github.com/robertnisipeanu/idrive-apps (native/cluster-render,
+commit ecc91f4e), under the GNU General Public License, version 3 or later (COPYING).
+Modified on 2026-12-20 by SzymonStach19: apps can draw in the slot of the car's badge and BMW's turn box (the new
+target `badge`, the setting guide_badge). The program calls itself 0.10.0+badge in its log.
+
+Its complete source is in https://github.com/SzymonStach19/m-logo-overlay, folder native/szs-logo-slot/source:
+the whole program as it was built (cluster-render-0.10.0+badge.tar.gz) and the change alone (badge.patch).
+
+Parts of it under the Mozilla Public License 2.0 (LICENSE-MPL-2.0.txt): its client and protocol, the declarations of
+RAMSES (BMW Car IT GmbH, https://github.com/bmwcarit/ramses) and of vsomeip (COVESA,
+https://github.com/COVESA/vsomeip). The RAMSES and vsomeip libraries themselves are the car's own.
+
+start-cluster-render, activate, deactivate, check.sh and 50-szs-logo-slot.conf are by SzymonStach19, under the GNU
+General Public License, version 3 or later.
+
+Not affiliated with BMW, nor with the author of cluster-render.

@@ -1,0 +1,1148 @@
+From d97afd9fac03d3d11ab0aa69d53a75a63a21b58c Mon Sep 17 00:00:00 2001
+From: SzS19 <ss309207@student.polsl.pl>
+Date: Sun, 20 Dec 2026 08:47:36 +0100
+Subject: [PATCH] cluster-render: a target in the place of BMW's turn box
+ (badge)
+
+Apps can draw in the slot of the car's badge and BMW's turn box, so BMW's own
+widget stays on the cluster. The guide hold's slot takes layers: shown with or
+without the map and a route, over the box only when a layer contends, never
+over the seat-belt-warning panel, which has it off the display at once.
+---
+ native/cluster-render/CHANGELOG.md          |   9 +-
+ native/cluster-render/PROTOCOL.md           |   2 +-
+ native/cluster-render/README.md             |  18 +-
+ native/cluster-render/cluster-render.conf   |  11 +
+ native/cluster-render/component.json        |   2 +-
+ native/cluster-render/src/holds.cpp         |   6 +
+ native/cluster-render/src/holds.h           |   6 +-
+ native/cluster-render/src/server.cpp        |  19 +-
+ native/cluster-render/src/settings.cpp      |   4 +-
+ native/cluster-render/src/slots.cpp         |  87 +++-
+ native/cluster-render/src/slots.h           |  14 +
+ native/cluster-render/test/fake_port.h      |  26 +-
+ native/cluster-render/test/holds_test.cpp   |  26 ++
+ native/cluster-render/test/service_test.cpp |  95 ++++
+ native/cluster-render/test/slots_test.cpp   | 461 ++++++++++++++++++++
+ 15 files changed, 753 insertions(+), 33 deletions(-)
+
+diff --git a/native/cluster-render/CHANGELOG.md b/native/cluster-render/CHANGELOG.md
+index fd7a479..e1d1ed1 100644
+--- a/native/cluster-render/CHANGELOG.md
++++ b/native/cluster-render/CHANGELOG.md
+@@ -1,6 +1,13 @@
+ # Changelog
+ 
+-## Unreleased
++## 0.10.0+badge (2026-12-20, SzymonStach19)
++
++A modified version of cluster-render 0.10.0, shipped with M Logo Overlay.
++
++On iDrive 7, `guide_badge = 1` in `cluster-render.local.conf` lets apps draw in
++the place of the car's badge and BMW's turn box: the new target `badge`. BMW's
++own widget stays on the cluster beside it, with BMW's map and with an app's.
++BMW's seat-belt warning takes priority.
+ 
+ ## 0.10.0
+ 
+diff --git a/native/cluster-render/PROTOCOL.md b/native/cluster-render/PROTOCOL.md
+index c1fa9ca..c04b01b 100644
+--- a/native/cluster-render/PROTOCOL.md
++++ b/native/cluster-render/PROTOCOL.md
+@@ -1155,7 +1155,7 @@ Every JSON message has `ev`.
+ 
+ | ev | Fields | When |
+ |---|---|---|
+-| `hello` | `proto`, `backend` (`id7`, or `id8` on iDrive 8), `targets` (`map:1088x480,panel:1920x720,hud:800x480`, `hud:480x240` once the service has found the F Series HUD: then a client with anything on `hud` is closed and connects again, so lay out from each hello's sizes, README.md "Targets"; on iDrive 8 `map:874x749,hud:353x203,guide:702x213,widget:2240x896,popup:2240x896`, then any a drop-in adds, README.md "iDrive 8"), `repeat` (1: takes `repeat`), `always_packed` (1: takes a video layer's `always_packed`; absent from older services), `host_edge` (1: takes a `host`'s `edge_*`; absent from older services), `preload` (1: knows a layer's `preload`; absent from older services), `others_fps` (1: knows a layer's `others_fps`; absent from older services), `render_state` (1: takes the [render state](#render-state) fields), `samplers` (1: takes the [mipmaps and samplers](#mipmaps-and-samplers) fields), `host_layers` (1: takes `host` with `into`, `unhost` and a layer's `hosted`; absent from older services), `host_hide` (1: takes a host's `hide`, [Hosting from layers](#hosting-from-layers); absent from older services), `host_layout` (1: takes a host's `layout` and carries it in the `host` event, [The host's layout](#the-hosts-layout); absent from older services), `fresh_ms` (1: takes a video layer's `fresh_ms`; absent from older services), `canvas` (1: takes [canvases](#canvases) and the stencil fields), `curves` (1: takes the eased `interp`s, [above](#animations)), `nodes` (1: takes [pivots and parents](#part-hierarchies)), `draw` (1: takes [draw modes](#draw-modes-and-instances)), `instances` (1: takes instances above 1, [same place](#draw-modes-and-instances)), `cube` (1: takes [cube maps](#cube-maps)), `values` (1: takes [shared values](#shared-values)), `text` (1: takes [fonts and text layers](#text); 0 where the renderer refused their shaders; absent from older services), `shm_frames` (1: takes [shared frames](#shared-frames); absent from older services and off Linux), `scene_anim` (1: takes the [edit lines](#scene-edits) `--play` and `--skip`, the display able to play a file's animation sequences; 0 where it cannot; absent from older services), `over_order` (1: takes a `scene`'s `over_order`; absent from older services), `cutout` (1: takes [cut-outs](#cut-outs); 0 where the display can't cut layers (iDrive 8); absent from older services, which answer `unknown op`) | after the client's hello |
++| `hello` | `proto`, `backend` (`id7`, or `id8` on iDrive 8), `targets` (`map:1088x480,panel:1920x720,hud:800x480`, then `badge:1920x720` with `guide_badge = 1`, `hud:480x240` once the service has found the F Series HUD: then a client with anything on `hud` is closed and connects again, so lay out from each hello's sizes, README.md "Targets"; on iDrive 8 `map:874x749,hud:353x203,guide:702x213,widget:2240x896,popup:2240x896`, then any a drop-in adds, README.md "iDrive 8"), `repeat` (1: takes `repeat`), `always_packed` (1: takes a video layer's `always_packed`; absent from older services), `host_edge` (1: takes a `host`'s `edge_*`; absent from older services), `preload` (1: knows a layer's `preload`; absent from older services), `others_fps` (1: knows a layer's `others_fps`; absent from older services), `render_state` (1: takes the [render state](#render-state) fields), `samplers` (1: takes the [mipmaps and samplers](#mipmaps-and-samplers) fields), `host_layers` (1: takes `host` with `into`, `unhost` and a layer's `hosted`; absent from older services), `host_hide` (1: takes a host's `hide`, [Hosting from layers](#hosting-from-layers); absent from older services), `host_layout` (1: takes a host's `layout` and carries it in the `host` event, [The host's layout](#the-hosts-layout); absent from older services), `fresh_ms` (1: takes a video layer's `fresh_ms`; absent from older services), `canvas` (1: takes [canvases](#canvases) and the stencil fields), `curves` (1: takes the eased `interp`s, [above](#animations)), `nodes` (1: takes [pivots and parents](#part-hierarchies)), `draw` (1: takes [draw modes](#draw-modes-and-instances)), `instances` (1: takes instances above 1, [same place](#draw-modes-and-instances)), `cube` (1: takes [cube maps](#cube-maps)), `values` (1: takes [shared values](#shared-values)), `text` (1: takes [fonts and text layers](#text); 0 where the renderer refused their shaders; absent from older services), `shm_frames` (1: takes [shared frames](#shared-frames); absent from older services and off Linux), `scene_anim` (1: takes the [edit lines](#scene-edits) `--play` and `--skip`, the display able to play a file's animation sequences; 0 where it cannot; absent from older services), `over_order` (1: takes a `scene`'s `over_order`; absent from older services), `cutout` (1: takes [cut-outs](#cut-outs); 0 where the display can't cut layers (iDrive 8); absent from older services, which answer `unknown op`) | after the client's hello |
+ | `layer` | `ref`, `state`, `reason` | the layer's state changed |
+ | `target` | `target`, `state`, `holder`, `reason`, `retry_in_ms`, `rendering`, `guide_disabled`, `disabled` | a target's state changed |
+ | `budget` | `cap_kb_per_s`, `max_kb_per_s`, `floor_kb_per_s`, `reason` | the upload cap changed |
+diff --git a/native/cluster-render/README.md b/native/cluster-render/README.md
+index c4bbaed..cba46bc 100644
+--- a/native/cluster-render/README.md
++++ b/native/cluster-render/README.md
+@@ -82,6 +82,7 @@ A **target** is one slot with one scene. On iDrive 7:
+ |---|---|---|---|
+ | `map` | 0x100 | 1088x480 | the central map area, under the gauges |
+ | `panel` | 0x203 | 1920x720 | the whole cluster, over the gauges |
++| `badge` | 0x105, or 0x103 | 1920x720 | the car's badge and BMW's turn box, with `guide_badge = 1` ("Arbitration") |
+ | `hud` | 0x323, or 0x373 | 800x480, or 480x240 | the head-up display |
+ 
+ **The HUD.** The F Series HUD (seen on a 1 Series F40) is slot 0x373,
+@@ -185,8 +186,23 @@ Every client's layers on a target are drawn in that target's scene.
+   `guide_hold` 0 keeps the box shown.
+   A car that needs a fixed slot sets `guide_slots = 0x103` (or any slot) in
+   `cluster-render.local.conf`.
++- **Badge** (iDrive 7, off by default: `guide_badge = 1` in
++  `cluster-render.local.conf`, with `guide_slots = auto`). The guide hold's slot
++  is then a target, `badge`, for what belongs in the place of the car's own
++  badge, such as a logo. The stock HMI takes its
++  widget (slot 0x200) away while `panel` is shown; with `badge` it stays. A
++  visible layer on `badge` keeps it shown with or without the map and a
++  route. With `contend` 1 it takes the slot from the turn box, as the hold
++  does; without, the box keeps its slot for the length of the route. Only the
++  box is ever taken over. BMW's seat-belt warning takes priority: shown in the
++  slot, or with no route mapped there at all, it has the layers off the
++  display at once, and they come back by themselves when it goes. With no
++  layer on it, `badge` is the plain guide hold. Until a turn box has named the
++  slot, it is the one of 0x105 and 0x103 that is enabled (and lists the stock
++  HMI's panels, where both are); with nothing to tell them apart, `badge`
++  waits for a route.
+ - **Scene ids** come from `scene_ids_allowed`: `map` 0x010004f0, the guide
+-  hold 0x010004f1, `hud` 0x01000400 and `panel` 0x010004f8. When the KOMBI
++  hold and `badge` 0x010004f1, `hud` 0x01000400 and `panel` 0x010004f8. When the KOMBI
+   refuses the panel's id as unknown, the panel falls back to
+   `panel_fallback_scene_id` (0x01000400, the HUD's) until the service
+   restarts; `hud` and such a panel are never shown at once.
+diff --git a/native/cluster-render/cluster-render.conf b/native/cluster-render/cluster-render.conf
+index 4b85acc..02f480b 100644
+--- a/native/cluster-render/cluster-render.conf
++++ b/native/cluster-render/cluster-render.conf
+@@ -243,6 +243,17 @@ guide_slots = auto
+ guide_scene_id = 0x010004f1
+ guide_content_class = 0
+ guide_take_over = 0x01000310
++# guide_badge = 1, with guide_slots = auto: the hold is a target, `badge`,
++# 1920x720 in place of the empty 16x16 scene, on which apps draw what belongs in the place of the car's badge,
++# such as a logo. The panel (0x203) makes the cluster take BMW's own widget
++# (0x200) away; this slot leaves it (VERIFIED on a G05, with panel_slot =
++# 0x105). While a visible layer is on it, it is shown with or without the
++# map and a route; a layer with contend 1 takes the slot from the turn box as
++# the hold does, one without leaves the box its slot. Nothing but
++# guide_take_over is ever unmapped, and the seat-belt-warning panel shown
++# there releases it at once. CAR-ONLY: layers in this slot during a warning, and
++# the hold itself with the larger scene.
++guide_badge = 0
+ 
+ # --- iDrive 8 targets ---------------------------------------------------------------
+ # On iDrive 8 a target is a DCSM category of the cluster and the content
+diff --git a/native/cluster-render/component.json b/native/cluster-render/component.json
+index bd3c751..753a136 100644
+--- a/native/cluster-render/component.json
++++ b/native/cluster-render/component.json
+@@ -1,7 +1,7 @@
+ {
+   "id": "cluster-render",
+   "kind": "tool",
+-  "version": "0.10.0",
++  "version": "0.10.0+badge",
+   "title": "Cluster renderer",
+   "description": "Draws every app's layers on the instrument cluster and the HUD, sharing the display slots and one upload budget",
+   "mguHmi": ["ID7", "ID8"],
+diff --git a/native/cluster-render/src/holds.cpp b/native/cluster-render/src/holds.cpp
+index fef1b54..5d8d6c7 100644
+--- a/native/cluster-render/src/holds.cpp
++++ b/native/cluster-render/src/holds.cpp
+@@ -102,6 +102,12 @@ bool load_holds(const HoldSettings &cfg, const std::vector<uint64_t> &allowed, s
+         t.take_over_stock = true;
+         t.follows = "map";
+         t.take_over_contents = takes;
++        if (from_table && cfg.badge == "1") {
++            t.name = "badge";
++            t.badge = true;
++            t.width = 1920;
++            t.height = 720;
++        }
+         for (const std::vector<TargetSpec> *v : {targets, &holds})
+             for (const TargetSpec &o : *v) {
+                 if (o.scene_id == t.scene_id)
+diff --git a/native/cluster-render/src/holds.h b/native/cluster-render/src/holds.h
+index 0935e35..a77b494 100644
+--- a/native/cluster-render/src/holds.h
++++ b/native/cluster-render/src/holds.h
+@@ -22,6 +22,7 @@ namespace crs {
+ /* The settings as written. */
+ struct HoldSettings {
+     std::string hold, slots, scene_id, content_class, take_over;   /* guide_hold, guide_slots, ... */
++    std::string badge = "0";                                       /* guide_badge */
+ };
+ 
+ /* Appends a hold per slot of slots unless hold is 0; hold other than 0 or 1
+@@ -32,8 +33,9 @@ struct HoldSettings {
+  * one per slot, each in allowed and no other target's.
+  * take_over: the hex content ids the holds' take-overs may unmap, at least
+  * one, separated the same way, never 0x01000314 (the seat-belt-warning
+- * panel). Anything else adds no hold: false, with *warn naming it, and
+- * targets left as they were. */
++ * panel). badge: 1, with slots auto, makes that one hold the target `badge`,
++ * 1920x720, which clients draw on (TargetSpec::badge). Anything else adds no
++ * hold: false, with *warn naming it, and targets left as they were. */
+ bool load_holds(const HoldSettings &cfg, const std::vector<uint64_t> &allowed, std::vector<TargetSpec> *targets,
+                 std::string *warn);
+ 
+diff --git a/native/cluster-render/src/server.cpp b/native/cluster-render/src/server.cpp
+index c00d4e5..39814ed 100644
+--- a/native/cluster-render/src/server.cpp
++++ b/native/cluster-render/src/server.cpp
+@@ -1136,7 +1136,7 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
+         return;
+     }
+     const int target = slots_->index(str(j, "target"));
+-    if (target < 0 || !slots_->targets()[target].follows.empty()) {
++    if (target < 0 || !slots_->targets()[target].for_clients()) {
+         error(c, "layer", ref, "unknown target " + str(j, "target"));
+         return;
+     }
+@@ -1309,7 +1309,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
+     if (op == "hello") {
+         std::string targets;
+         for (const TargetSpec &t : slots_->targets())
+-            if (t.follows.empty())
++            if (t.for_clients())
+                 targets += (targets.empty() ? "" : ",") + t.name + ":" + std::to_string(t.width) + "x" +
+                            std::to_string(t.height);
+         send(c, cr::json_object({{"ev", cr::json_quote("hello")},
+@@ -1610,7 +1610,7 @@ void Server::op_canvas(Client &c, const cr::Json &j)
+         return;
+     }
+     const int target = slots_->index(str(j, "target"));
+-    if (target < 0 || !slots_->targets()[target].follows.empty()) {
++    if (target < 0 || !slots_->targets()[target].for_clients()) {
+         error(c, "canvas", ref, "unknown target " + str(j, "target"));
+         return;
+     }
+@@ -1685,7 +1685,7 @@ void Server::op_value(Client &c, const cr::Json &j)
+         return;
+     }
+     const int target = slots_->index(str(j, "target"));
+-    if (target < 0 || !slots_->targets()[target].follows.empty()) {
++    if (target < 0 || !slots_->targets()[target].for_clients()) {
+         error(c, "value", ref, "unknown target " + str(j, "target"));
+         return;
+     }
+@@ -1742,7 +1742,7 @@ void Server::op_font(Client &c, const cr::Json &j)
+ void Server::op_cutout(Client &c, const cr::Json &j)
+ {
+     const int target = slots_->index(str(j, "target"));
+-    if (target < 0 || !slots_->targets()[target].follows.empty()) {
++    if (target < 0 || !slots_->targets()[target].for_clients()) {
+         error(c, "cutout", 0, "unknown target " + str(j, "target"));
+         return;
+     }
+@@ -1790,7 +1790,7 @@ void Server::op_asset(Client &c, const cr::Json &j)
+         return;
+     }
+     const int target = slots_->index(str(j, "target"));
+-    if (target < 0 || !slots_->targets()[target].follows.empty()) {
++    if (target < 0 || !slots_->targets()[target].for_clients()) {
+         error(c, "asset", ref, "unknown target " + str(j, "target"));
+         return;
+     }
+@@ -1843,13 +1843,14 @@ void Server::op_scene(Client &c, const cr::Json &j)
+         return;
+     }
+     const int target = slots_->index(str(j, "target"));
+-    if (target < 0 || !slots_->targets()[target].follows.empty()) {
++    if (target < 0 || !slots_->targets()[target].for_clients()) {
+         error(c, "scene", ref, "unknown target " + str(j, "target"));
+         return;
+     }
+     const TargetSpec &spec = slots_->targets()[target];
+     if (!spec.scene_files) {
+-        error(c, "scene", ref, "target " + spec.name + " takes no scene files (" + spec.name + "_scene_files)");
++        error(c, "scene", ref, "target " + spec.name + " takes no scene files" +
++                                   (spec.badge ? "" : " (" + spec.name + "_scene_files)"));
+         return;
+     }
+     if (again && comp_->scene_target(again) != target) {
+@@ -2461,7 +2462,7 @@ void Server::report(int64_t now_ms)
+         if (c.target_sent.size() < ntargets)
+             c.target_sent.resize(ntargets);
+         for (size_t t = 0; t < ntargets; t++) {
+-            if (!slots_->targets()[t].follows.empty())
++            if (!slots_->targets()[t].for_clients())
+                 continue;   /* a hold: no client's target */
+             const TargetStatus &s = slots_->status((int)t);
+             Client::TargetSent &sent = c.target_sent[t];
+diff --git a/native/cluster-render/src/settings.cpp b/native/cluster-render/src/settings.cpp
+index a11ad7b..5e1d68e 100644
+--- a/native/cluster-render/src/settings.cpp
++++ b/native/cluster-render/src/settings.cpp
+@@ -206,6 +206,7 @@ void define_keys(cld::Config *cfg)
+     cfg->define("guide_scene_id", "0x010004f1");
+     cfg->define("guide_content_class", "0");
+     cfg->define("guide_take_over", "0x01000310");
++    cfg->define("guide_badge", "0");
+     /* iDrive 8: a target's slot is a DCSM category, its content the content
+      * offered there (README.md "iDrive 8"). */
+     cfg->define("id8_targets", "map,hud,guide,widget,popup");
+@@ -417,7 +418,8 @@ bool load_targets(const cld::Config &cfg, int generation, std::vector<TargetSpec
+         return true;
+     std::string warn;
+     const bool held = load_holds(HoldSettings{cfg.str("guide_hold"), cfg.str("guide_slots"), cfg.str("guide_scene_id"),
+-                                              cfg.str("guide_content_class"), cfg.str("guide_take_over")},
++                                              cfg.str("guide_content_class"), cfg.str("guide_take_over"),
++                                              cfg.str("guide_badge")},
+                                  allowed, out, &warn);
+     if (!warn.empty())
+         log_warn("guide hold%s: %s", held ? "" : " off", warn.c_str());
+diff --git a/native/cluster-render/src/slots.cpp b/native/cluster-render/src/slots.cpp
+index 1e5a6b1..3e6f2ee 100644
+--- a/native/cluster-render/src/slots.cpp
++++ b/native/cluster-render/src/slots.cpp
+@@ -269,6 +269,10 @@ void SlotManager::want(int i, bool wanted, bool contend, bool guide_hold, bool y
+ {
+     t_[i].wanted = wanted && !t_[i].refused;
+     t_[i].contend = t_[i].wanted && contend;
++    if (specs_[i].badge) {   /* follow() decides what becomes of it */
++        t_[i].layers = wanted;
++        t_[i].layers_contend = contend;
++    }
+     if (t_[i].remember != remember) {
+         t_[i].remember = remember;
+         if (t_[i].requested)
+@@ -315,13 +319,24 @@ void SlotManager::follow(int64_t now_ms)
+          * the last pass it was: a take-over's unmap and the HMI's map again
+          * behind ours are reported apart. */
+         const bool mapped = box_mapped(i);
++        const bool badge = specs_[i].badge;
++        if (mapped && badge && (t.box_ms < 0 || now_ms - t.box_ms >= kNotMappedMs)) {
++            /* A route begun, not the HMI taking the slot back: the ladder of
++             * take-overs from its start, too. */
++            t.box_new_ms = now_ms;
++            t.takeovers = 0;
++            t.takeover_ms = t.takeover_sent_ms + kTakeOverMs[0];
++        }
+         if (mapped)
+             t.box_ms = now_ms;
+-        /* Kept through a lock: the lock unmapped the box with ours. */
+-        const bool boxed = mapped || t.kept || (t.requested && t.box_ms >= 0 && now_ms - t.box_ms < kNotMappedMs);
++        /* Kept through a lock: the lock unmapped the box with ours, if there
++         * was one (a badge). */
++        const bool boxed = mapped || (t.kept && (t.boxed || !badge)) ||
++                           (t.requested && t.box_ms >= 0 && now_ms - t.box_ms < kNotMappedMs);
+         if (boxed != t.boxed)
+             log_info("target %s: %s; slot 0x%llx %s", specs_[i].name.c_str(),
+-                     boxed ? "the box is mapped: held while the map is shown" : "no box mapped: not held",
++                     badge ? boxed ? "the box is mapped" : "no box mapped"
++                     : boxed ? "the box is mapped: held while the map is shown" : "no box mapped: not held",
+                      (unsigned long long)specs_[i].slot, rows_text(specs_[i].slot).c_str());
+         t.boxed = boxed;
+         /* While the map is kept through a lock or mapped again after it, a
+@@ -352,14 +367,29 @@ void SlotManager::follow(int64_t now_ms)
+          * what displaced it. Wait for the occupant before charging a loss:
+          * a fourth loss would release the hold for the rest of the drive. */
+         if (t.park_loss == ParkLoss::Pending && !y && holder_row(i)) {
+-            note_loss(i, "parked again behind other content", t.since_ms);
++            if (t.box_new_ms >= 0 && now_ms - t.box_new_ms < kNotMappedMs)
++                t.box_new_ms = -1;   /* once: the same box over ours again is a loss */
++            else
++                note_loss(i, "parked again behind other content", t.since_ms);
+             t.park_loss = ParkLoss::Counted;
+         }
+         if (y && y != kGuideWarning && t.requested && t.park_loss != ParkLoss::Counted)
+             note_loss(i, "yielded to other content", now_ms);
+         if ((y || t.given_up) && (t.requested || t.kept))
+             release(i, now_ms);
+-        want(i, shown && !y && !t.given_up, true);
++        if (!badge) {
++            want(i, shown && !y && !t.given_up, true);
++            continue;
++        }
++        /* The badge: its own layers hold it too, without the map and without
++         * the box; over the box only when one of them contends. The slot is
++         * always asked for contending: take_over() unmaps nothing but the
++         * box, and what else shows there it yields to (above). */
++        const bool own = t.layers && specs_[i].slot && (t.layers_contend || !boxed);
++        t.wanted = (shown || own) && !y && !t.given_up && !t.refused;
++        t.contend = t.wanted;
++        t.guide_hold = t.yield = true;
++        t.preload = false;
+     }
+ }
+ 
+@@ -385,9 +415,12 @@ uint64_t SlotManager::yield_to(int i, SlotInfo *row) const
+     auto it = slots_.find(specs_[i].slot);
+     if (it == slots_.end())
+         return 0;
++    /* Without a route the HMI maps its panels there only to show them: one
++     * parked behind a badge is as good as shown. */
++    const bool parked = specs_[i].badge && !t_[i].boxed;
+     for (const SlotInfo &s : it->second)
+-        if (s.content && (s.map_status == 1 || s.map_status == 2) && s.content != specs_[i].scene_id &&
+-            !takes(i, s.content)) {
++        if (s.content && (s.map_status == 1 || s.map_status == 2 || (parked && s.map_status == 3)) &&
++            s.content != specs_[i].scene_id && !takes(i, s.content)) {
+             *row = s;
+             return s.content;
+         }
+@@ -440,6 +473,43 @@ uint64_t SlotManager::reported_slot(int i, const std::map<uint64_t, std::vector<
+         *why = b;
+         return box->slot;
+     }
++    /* A badge needs its slot without a route too. Until a box names it: the
++     * one enabled slot that lists the stock HMI's panels, or, with none
++     * listed, the one enabled slot, every other reported disabled. Where that
++     * leaves two, it waits for the box: the wrong slot is another place on
++     * the cluster. Once it has a slot, only the box moves it. */
++    if (!specs_[i].badge || specs_[i].slot)
++        return 0;
++    uint64_t named = 0, enabled = 0;
++    int n_named = 0, n_enabled = 0, n_unknown = 0;
++    for (uint64_t id : allowed) {
++        const auto r = rows.find(id), old = slots_.find(id);
++        if (r == rows.end() && old == slots_.end()) {
++            n_unknown++;
++            continue;
++        }
++        bool on = false, lists = false;
++        for (const SlotInfo &s : r != rows.end() ? r->second : old->second) {
++            on = on || s.status;
++            lists = lists || s.content == kGuideWarning || takes(i, s.content);
++        }
++        if (!on)
++            continue;
++        enabled = id;
++        n_enabled++;
++        if (lists) {
++            named = id;
++            n_named++;
++        }
++    }
++    if (n_named == 1) {
++        *why = "enabled, with the stock HMI's panels listed";
++        return named;
++    }
++    if (!n_named && n_enabled == 1 && !n_unknown) {
++        *why = "the only one enabled";
++        return enabled;
++    }
+     return 0;
+ }
+ 
+@@ -1145,7 +1215,8 @@ void SlotManager::remap(int i, int64_t now_ms)
+     if (!spec.follows.empty()) {
+         t.ahead.clear();
+         note_ahead(i);
+-        t.box_ms = now_ms;   /* the HMI maps its box again with the unlock */
++        if (t.boxed || !spec.badge)
++            t.box_ms = now_ms;   /* the HMI maps its box again with the unlock */
+     }
+     set(i, TargetState::Acquiring, Holder::None, "", now_ms);
+ }
+diff --git a/native/cluster-render/src/slots.h b/native/cluster-render/src/slots.h
+index ff09c59..efb0489 100644
+--- a/native/cluster-render/src/slots.h
++++ b/native/cluster-render/src/slots.h
+@@ -340,6 +340,16 @@ struct TargetSpec {
+     /* A hold (SlotManager::follow): the name of the target it follows. Its
+      * scene is never drawn and takes no client's layers. */
+     std::string follows;
++    /* A hold that also takes clients' layers (the badge, holds.h): while one
++     * of them wants it, it is held whether or not the target it follows is
++     * shown and the box is mapped. A layer without contend leaves the slot to
++     * the box. It yields as any hold to what else is shown in the slot, and,
++     * while no box is mapped there, to what is only parked behind it too:
++     * the seat-belt-warning panel is mapped with a route at all times, and
++     * without one only to warn. */
++    bool badge = false;
++    /* Whether clients may draw on it: every target but a plain hold. */
++    bool for_clients() const { return follows.empty() || badge; }
+     /* A hold's: the only contents its take-overs unmap. Any other content
+      * shown in its slot makes it yield; parked, it is left alone. */
+     std::vector<uint64_t> take_over_contents;
+@@ -755,6 +765,7 @@ private:
+         bool requested = false;
+         bool refused = false;        /* a hold whose slot the display refused: not asked for again */
+         bool declined = false;       /* a hold: the target it follows does not let it hold */
++        bool layers = false, layers_contend = false;   /* a badge: what its own layers want (want()) */
+         /* The last mapping event (on_availability); kNoMapping: none since
+          * the last request, or logged already. */
+         int64_t mapped_ms = kNoMapping;
+@@ -816,6 +827,9 @@ private:
+         std::vector<int64_t> losses;
+         bool given_up = false;
+         ParkLoss park_loss = ParkLoss::None;
++        /* A badge: when the box was mapped after kNotMappedMs without it (a
++         * route begun), until it has displaced ours once: no loss. */
++        int64_t box_new_ms = -1;
+         /* A hold: the box counts as mapped in its slot (follow()), and the
+          * last pass that saw it mapped (-1: none). */
+         bool boxed = false;
+diff --git a/native/cluster-render/test/fake_port.h b/native/cluster-render/test/fake_port.h
+index b30b47f..3636be8 100644
+--- a/native/cluster-render/test/fake_port.h
++++ b/native/cluster-render/test/fake_port.h
+@@ -37,6 +37,9 @@ public:
+     std::map<uint64_t, int64_t> releasing;   /* scene -> when its release is confirmed */
+     std::vector<uint64_t> taken_over;      /* contents a take-over unmapped, in order */
+     std::map<uint64_t, int64_t> pending;   /* scene -> when it is answered */
++    /* Content the KOMBI leaves parked as long as anything else is: on the
++     * car the seat-belt panel behind the turn box. */
++    uint64_t last_shown = 0;
+     std::vector<uint64_t> promoted;        /* scenes of ours shown since, told at the next tick */
+     std::map<uint64_t, uint64_t> slot_of;  /* scene -> the slot it was asked for */
+     std::vector<SlotInfo> table;           /* one row per mapping, oldest first */
+@@ -230,7 +233,8 @@ private:
+         add(slot, content, shown ? 1 : 3);
+         return shown;
+     }
+-    /* Unmaps content from slot and shows the oldest parked row. False: it
++    /* Unmaps content from slot and shows the oldest parked row, last_shown
++     * after every other. False: it
+      * was not mapped there. */
+     bool unmap(uint64_t slot, uint64_t content)
+     {
+@@ -242,15 +246,19 @@ private:
+             }
+         if (!found)
+             return false;
+-        if (!shows(slot))
++        if (!shows(slot)) {
++            SlotInfo *next = nullptr;
+             for (SlotInfo &s : table)
+-                if (s.slot == slot && s.map_status == 3) {
+-                    s.map_status = 1;
+-                    status(slot);
+-                    if (slot_of.count(s.content))
+-                        promoted.push_back(s.content);
+-                    return true;
+-                }
++                if (s.slot == slot && s.map_status == 3 && (!next || (next->content == last_shown && last_shown)))
++                    next = &s;
++            if (next) {
++                next->map_status = 1;
++                status(slot);
++                if (slot_of.count(next->content))
++                    promoted.push_back(next->content);
++                return true;
++            }
++        }
+         bool any = false;
+         for (const SlotInfo &s : table)
+             any = any || s.slot == slot;
+diff --git a/native/cluster-render/test/holds_test.cpp b/native/cluster-render/test/holds_test.cpp
+index 0a33bf5..959493c 100644
+--- a/native/cluster-render/test/holds_test.cpp
++++ b/native/cluster-render/test/holds_test.cpp
+@@ -220,6 +220,32 @@ int main()
+            !load_holds(HoldSettings{"1", "auto", "0x010004f1", "0", "0x01000310"}, kAllowed, &v, &err) &&
+                v.size() == 2 && err == "guide_slots: slot 0x105 is target panel's");
+     }
++    {
++        TargetSpec map;
++        map.name = "map"; map.slot = 0x100; map.scene_id = 0x010004f0;
++        auto with = [&](const char *hold, const char *slots, const char *on) {
++            HoldSettings h{hold, slots, "0x010004f1", "0", "0x01000310"};
++            h.badge = on;
++            std::vector<TargetSpec> v = {map};
++            std::string e;
++            return load_holds(h, kAllowed, &v, &e) ? v : std::vector<TargetSpec>();
++        };
++        std::vector<TargetSpec> v = with("1", "auto", "1");
++        ok("guide_badge as shipped: 0", shipped("guide_badge") == "0");
++        ok("guide_badge 1 with auto: the hold is the target badge, 1920x720, for clients, following the map",
++           v.size() == 2 && v[1].name == "badge" && v[1].badge && v[1].for_clients() && v[1].width == 1920 &&
++               v[1].height == 720 && v[1].follows == "map" && v[1].slot == 0 && v[1].scene_id == 0x010004f1 &&
++               v[1].table_slots == (std::vector<uint64_t>{0x105, 0x103}) &&
++               v[1].take_over_contents == std::vector<uint64_t>{0x01000310});
++        v = with("1", "auto", "0");
++        ok("guide_badge 0: a plain hold, 16x16, no client's", v.size() == 2 && v[1].name == "guide_auto" &&
++                                                                  !v[1].for_clients() && v[1].width == 16);
++        v = with("1", "0x105", "1");
++        ok("guide_badge 1 with slot ids: a plain hold", v.size() == 2 && v[1].name == "guide_0x105" &&
++                                                            !v[1].for_clients());
++        v = with("0", "auto", "1");
++        ok("guide_hold 0: no badge either", v.size() == 1);
++    }
+     ok("auto with slot ids: refused",
+        refused({"guide_hold=1", "guide_slots=auto, 0x105"}, "guide_slots: auto is given alone, without slot ids") &&
+            refused({"guide_hold=1", "guide_slots=0x105 auto"}, "auto is given alone"));
+diff --git a/native/cluster-render/test/service_test.cpp b/native/cluster-render/test/service_test.cpp
+index 1e6c454..91343dc 100644
+--- a/native/cluster-render/test/service_test.cpp
++++ b/native/cluster-render/test/service_test.cpp
+@@ -589,6 +589,100 @@ static void guide_hold_choice()
+        r.svc->slots().status(0).state == TargetState::Shown && ours && ours->map_status == 1 && box_status(r) == 3);
+ }
+ 
++/* The hold as a target of the clients' own, `badge` (holds.h guide_badge): an
++ * app's logo in the turn box's place, with and without a route, with and
++ * without a map of ours. */
++static void badge_target()
++{
++    const uint64_t kBelt = 0x01000314;
++    Rig r;
++    r.sc.targets[0].linger_ms = 0;
++    TargetSpec g;
++    g.name = "badge"; g.slot = 0x105; g.scene_id = kGuide; g.width = 1920; g.height = 720; g.linger_ms = 0;
++    g.take_over_stock = g.badge = true; g.follows = "map"; g.take_over_contents = {kBox};
++    r.sc.targets.push_back(g);
++    r.start();
++    r.port.stock_map(0x100, kHmiMap);
++    cr::Client a("logo", r.path), w("waze", r.path);
++    Events ea, ew;
++    ea.wire(a);
++    ew.wire(w);
++    r.clients = {&a, &w};
++    r.pump(50);
++    ok("badge: one of the clients' targets", a.targets == "map:1088x480,panel:1920x720,badge:1920x720");
++    r.pump(3000);
++    ok("badge: no layer on it: its slot never asked for", r.port.requests == 0);
++
++    auto status = [&r](uint64_t content) {
++        const SlotInfo *s = r.port.row(0x105, content);
++        return s ? (int)s->map_status : -1;
++    };
++    auto drawn = [&r]() { return r.gpu.graph("badge") ? r.gpu.graph("badge")->visible().size() : 0; };
++    cr::LayerOptions lo;
++    lo.target = "badge";
++    lo.contend = true;
++    const uint32_t logo =
++        a.effect(lo, cr::EffectOptions{"#version 100\nvoid main(){gl_FragColor=vec4(1.0);}", "", 0});
++    r.pump(400);
++    ok("badge: a logo, no map of ours, no route: shown, nothing of the HMI's unmapped",
++       ea.errors.empty() && ea.target["badge"] == "shown" && status(kGuide) == 1 && drawn() == 1 &&
++           r.port.taken_over.empty() && !r.port.row(0x100, 0x010004f0));
++    ok("badge: the status names the layer", has(r.svc->server().status_text(r.now), "effect of logo on badge"));
++
++    r.port.stock_map(0x105, kBelt);   /* no route: only to warn */
++    r.pump(20);
++    ok("badge: the seat-belt panel mapped: the logo out at once, the panel shown, never unmapped",
++       status(kGuide) == -1 && status(kBelt) == 1 && r.port.taken_over.empty());
++    r.pump(20000);
++    ok("badge: out as long as the panel is there", status(kGuide) == -1 && status(kBelt) == 1);
++    r.port.stock_unmap(0x105, kBelt);
++    r.pump(2000);
++    ok("badge: the warning over: the logo back", status(kGuide) == 1 && ea.target["badge"] == "shown");
++
++    lo.visible = false;
++    a.set(logo, lo);
++    r.pump(400);
++    r.port.last_shown = kBelt;   /* as the car parks it with a route */
++    r.port.stock_map(0x105, kBox);   /* a route on BMW's own map */
++    r.port.stock_map(0x105, kBelt);
++    r.pump(400);
++    ok("badge: the logo hidden: the box left alone", status(kGuide) == -1 && status(kBox) == 1);
++    lo.visible = true;
++    a.set(logo, lo);
++    r.pump(3000);
++    ok("badge: the logo with a route: over the box, the parked belt panel left alone",
++       status(kGuide) == 1 && status(kBox) == 3 && status(kBelt) == 3 && drawn() == 1 &&
++           r.port.taken_over == std::vector<uint64_t>{kBox});
++
++    lo.contend = false;
++    a.set(logo, lo);
++    r.pump(3000);
++    ok("badge: without contend: the box has its slot back, the belt panel still parked",
++       status(kGuide) == -1 && status(kBox) == 1 && status(kBelt) == 3);
++
++    cr::LayerOptions ml;
++    ml.target = "map";
++    ml.contend = true;
++    const uint32_t map = show_map(r, w, ml);
++    r.pump(3000);
++    ok("badge: Waze's map shown with the route: the box hidden as ever, the logo drawn in its place",
++       ew.target["map"] == "shown" && status(kGuide) == 1 && status(kBox) == 3 && drawn() == 1);
++    a.drop(logo);
++    r.pump(3000);
++    ok("badge: the logo gone: the box still hidden under Waze's map, nothing drawn",
++       status(kGuide) == 1 && status(kBox) == 3 && drawn() == 0);
++    w.drop(map);
++    r.pump(3000);
++    ok("badge: the map gone too: the box shown again",
++       status(kGuide) == -1 && status(kBox) == 1 && status(kBelt) == 3);
++
++    Raw old(r.path);
++    old.send("{\"op\":\"hello\",\"app\":\"old\",\"proto\":1}");
++    old.send("{\"op\":\"scene\",\"ref\":1,\"target\":\"badge\",\"file\":\"/x.ramses\"}");
++    r.pump(100);
++    ok("badge: takes no scene files", has(old.events(), "target badge takes no scene files"));
++}
++
+ enum class HudRun { Morning, Restart, SwitchOff, Recovered, Suspended };
+ 
+ /* Store #371. The afternoon trace averaged 504 KB/s with no holds.
+@@ -5704,6 +5798,7 @@ int main()
+     take_over_and_fall_back();
+     guide_hold();
+     guide_hold_choice();
++    badge_target();
+     layer_remember();
+     hud_yield_choice();
+     hud_auto_move();
+diff --git a/native/cluster-render/test/slots_test.cpp b/native/cluster-render/test/slots_test.cpp
+index edb303d..b990039 100644
+--- a/native/cluster-render/test/slots_test.cpp
++++ b/native/cluster-render/test/slots_test.cpp
+@@ -137,6 +137,7 @@
+ #include <map>
+ #include <sstream>
+ #include <string>
++#include <tuple>
+ #include <vector>
+ 
+ #include <unistd.h>
+@@ -5165,8 +5166,468 @@ static void hud_auto()
+     calls.clear();
+ }
+ 
++/* The guide hold as the target `badge` (holds.h guide_badge): clients draw on
++ * it. Its slot as the cars report it: 0x105 enabled and 0x103 not, or the
++ * other way round. */
++struct BadgeRig : GuideRig {
++    explicit BadgeRig(uint64_t slot = kGuideSlot) : GuideRig(true)
++    {
++        TargetSpec g = m.targets()[kGuide];
++        badge = kGuide + 1;
++        g.name = "badge"; g.badge = true; g.width = 1920; g.height = 720; g.take_over_contents = {kBox};
++        /* The rig's own hold never gets a slot: it is not what is tested. */
++        m.add(g);
++        const_cast<TargetSpec &>(m.targets()[kGuide]).table_slots.clear();
++        where = slot;
++    }
++    int badge = 0;
++    uint64_t where = 0;
++    void here(uint32_t status, std::vector<std::pair<uint64_t, uint32_t>> mappings) { rows(where, status, mappings); }
++    void other_slot_disabled() { rows(where == kGuideSlot ? kOtherGuideSlot : kGuideSlot, 0, {{0, 0}}); }
++    void logo(bool on, bool contend = true) { m.want(badge, on, contend); }
++    TargetState is() const { return state(badge); }
++    void comes_up(std::vector<std::pair<uint64_t, uint32_t>> behind = {})
++    {
++        pass();
++        std::vector<std::pair<uint64_t, uint32_t>> t = {{kGuideScene, 1}};
++        t.insert(t.end(), behind.begin(), behind.end());
++        here(2, t);
++        m.on_shown(kGuideScene, now);
++    }
++};
++
++static bool says(const std::string &calls, const char *what) { return calls.find(what) != std::string::npos; }
++
++static void badge_without_a_route()
++{
++    for (uint64_t slot : {kGuideSlot, kOtherGuideSlot}) {
++        const std::string t = slot == kGuideSlot ? "badge in 0x105: " : "badge in 0x103: ";
++        BadgeRig r(slot);
++        r.other_slot_disabled();
++        r.here(1, {{kBelt, 0}, {kBox, 0}});
++        logged();
++        joined();
++        r.pass(3000);
++        ok((t + "no layer on it: never asked for, its slot known").c_str(),
++           requested_none(joined()) && r.m.targets()[r.badge].slot == slot && r.is() == TargetState::Idle);
++        r.logo(true);
++        r.pass();
++        ok((t + "a layer, no map of ours, no route: asked for in the same pass").c_str(),
++           says(joined(), "request badge"));
++        r.comes_up();
++        r.pass(60000);
++        ok((t + "shown for a minute: no take-overs, no traffic").c_str(),
++           r.is() == TargetState::Shown && !says(joined(), "take over"));
++        r.logo(false);
++        r.pass(30);
++        ok((t + "the layer gone: released").c_str(), says(joined(), "release badge") && r.is() == TargetState::Idle);
++    }
++}
++
++static void badge_on_an_empty_slot()
++{
++    BadgeRig r;
++    r.other_slot_disabled();
++    r.here(1, {{0, 0}});   /* enabled, nothing listed: the car before its first route */
++    r.logo(true);
++    joined();
++    r.pass();
++    ok("badge: an enabled slot with nothing listed is enough", says(joined(), "request badge") &&
++                                                                    r.m.targets()[r.badge].slot == kGuideSlot);
++    BadgeRig d;
++    d.other_slot_disabled();
++    d.here(0, {{0, 0}});
++    d.logo(true);
++    joined();
++    d.pass(5000);
++    ok("badge: no slot enabled: not asked for", requested_none(joined()));
++    d.here(1, {{0, 0}});
++    d.pass(200);
++    ok("badge: enabled later: asked for then", says(joined(), "request badge"));
++}
++
++static void badge_and_the_turn_box()
++{
++    BadgeRig r;
++    r.other_slot_disabled();
++    r.here(2, {{kBox, 1}, {kBelt, 3}});   /* a route on BMW's own map */
++    r.logo(true);
++    r.pass();
++    r.here(2, {{kBox, 1}, {kBelt, 3}, {kGuideScene, 3}});
++    r.m.on_parked(kGuideScene, r.now);
++    joined();
++    r.pass();
++    const std::string over = joined();
++    ok("badge, contend: the box taken over, the parked belt panel left alone",
++       says(over, "take over badge 0x1000310") && !says(over, "0x1000314"));
++    r.here(2, {{kGuideScene, 1}, {kBelt, 3}, {kBox, 3}});
++    r.m.on_shown(kGuideScene, r.now);
++    r.pass(60000);
++    ok("badge, contend: shown with the route for a minute, no more take-overs",
++       r.is() == TargetState::Shown && !says(joined(), "take over"));
++
++    BadgeRig k;
++    k.other_slot_disabled();
++    k.here(1, {{kBelt, 0}, {kBox, 0}});
++    k.logo(true, false);
++    k.comes_up();
++    joined();
++    k.here(2, {{kGuideScene, 1}, {kBox, 3}, {kBelt, 3}});   /* a route starts */
++    k.pass(30);
++    const std::string left = joined();
++    ok("badge, no contend: a route: the slot left to the box, nothing taken over",
++       says(left, "release badge") && !says(left, "take over") && k.is() == TargetState::Idle);
++    k.here(2, {{kBox, 1}, {kBelt, 3}});
++    k.pass(20000);
++    ok("badge, no contend: not asked for while the route runs", requested_none(joined()));
++    k.here(1, {{kBelt, 0}, {kBox, 0}});
++    k.pass(3200);
++    ok("badge, no contend: the route over: back", says(joined(), "request badge"));
++
++    BadgeRig w;
++    w.other_slot_disabled();
++    w.here(2, {{kBox, 1}, {kBelt, 3}});
++    w.logo(true, false);
++    w.show_map();
++    joined();
++    w.pass();
++    ok("badge, no contend, over Waze's map: held as the hold is, the box hidden", says(joined(), "request badge"));
++}
++
++/* The belt panel first, always: shown in the slot, ours goes in the same pass
++ * and is never asked for while it shows; it is never unmapped. */
++static void badge_and_the_seat_belts()
++{
++    for (bool route : {false, true}) {
++        const std::string t = route ? "belts, with a route: " : "belts, no route: ";
++        std::vector<std::pair<uint64_t, uint32_t>> behind, before;
++        if (route) {
++            behind = {{kBelt, 3}, {kBox, 3}};
++            before = {{kBox, 1}, {kBelt, 3}};
++        } else {
++            before = {{kBelt, 0}, {kBox, 0}};
++        }
++        BadgeRig r;
++        r.other_slot_disabled();
++        r.here(route ? 2 : 1, before);
++        r.logo(true);
++        r.comes_up(behind);
++        std::string all = joined();
++        for (int round = 0; round < 12; round++) {   /* on and off, again and again within a minute or two */
++            std::vector<std::pair<uint64_t, uint32_t>> warn = {{kBelt, 1}, {kGuideScene, 3}};
++            if (route)
++                warn.push_back({kBox, 3});
++            r.here(2, warn);
++            r.m.on_parked(kGuideScene, r.now);
++            r.pass();
++            const std::string now = joined();
++            all += now;
++            if (round == 0)
++                ok((t + "the warning shown: released in the same pass").c_str(),
++                   says(now, "release badge") && r.is() == TargetState::Idle);
++            r.here(2, route ? std::vector<std::pair<uint64_t, uint32_t>>{{kBelt, 1}, {kBox, 3}}
++                            : std::vector<std::pair<uint64_t, uint32_t>>{{kBelt, 1}});
++            r.pass(5000);
++            const std::string during = joined();
++            all += during;
++            if (round == 0)
++                ok((t + "not asked for while it shows").c_str(), requested_none(during));
++            r.here(route ? 2 : 1, before);
++            r.pass();
++            const std::string after = joined();
++            all += after;
++            if (round == 0 || round == 11)
++                ok((t + (round ? "after the twelfth warning it still comes back" : "the warning gone: back")).c_str(),
++                   says(after, "request badge"));
++            r.comes_up(behind);
++        }
++        ok((t + "the belt panel never unmapped").c_str(), !says(all, "take over badge 0x1000314"));
++    }
++
++    BadgeRig b;
++    b.other_slot_disabled();
++    b.here(2, {{kBelt, 1}});
++    b.logo(true);
++    joined();
++    b.pass(20000);
++    ok("belts: the warning already up when the logo comes: not asked for", requested_none(joined()));
++}
++
++static void badge_without_layers_is_the_hold()
++{
++    BadgeRig r;
++    r.other_slot_disabled();
++    r.here(2, {{kBox, 1}, {kBelt, 3}});
++    r.pass(3000);
++    ok("badge, no layers: no map shown, the box left", requested_none(joined()));
++    r.show_map();
++    joined();
++    r.pass();
++    ok("badge, no layers: Waze's map shown: the box hidden, as ever", says(joined(), "request badge"));
++    r.comes_up({{kBelt, 3}, {kBox, 3}});
++    r.pass(1000);
++    r.m.want(0, false, false);
++    r.pass(30);
++    ok("badge, no layers: the map gone: released", r.is() == TargetState::Idle);
++}
++
++/* A door opened: the KOMBI locks the slot and unmaps what is in it. */
++static void badge_through_a_lock()
++{
++    for (bool contend : {true, false}) {
++        const std::string c = contend ? "" : " (no contend)";
++        BadgeRig r;   /* a display that keeps nothing */
++        r.other_slot_disabled();
++        r.here(1, {{kBelt, 0}, {kBox, 0}});
++        r.logo(true, contend);
++        r.comes_up({{kBelt, 0}, {kBox, 0}});
++        r.pass(1000);
++        joined();
++        r.here(0, {{kGuideScene, 0}, {kBelt, 0}, {kBox, 0}});
++        r.m.on_lost(kGuideScene, "unmapped", r.now);
++        r.pass(9000);
++        ok(("badge, a lock: not asked for while it lasts" + c).c_str(),
++           requested_none(joined()) && r.is() != TargetState::Shown);
++        r.here(1, {{kBelt, 0}, {kBox, 0}});
++        r.pass(3000);
++        ok(("badge, the lock over: back" + c).c_str(), says(joined(), "request badge"));
++
++        BadgeRig k;   /* one that keeps it fetched, as the car does */
++        k.port.keeps = true;
++        k.other_slot_disabled();
++        k.here(1, {{kBelt, 0}, {kBox, 0}});
++        k.logo(true, contend);
++        k.comes_up({{kBelt, 0}, {kBox, 0}});
++        k.pass(1000);
++        joined();
++        k.here(0, {{kGuideScene, 1}, {kBelt, 0}, {kBox, 0}});
++        k.pass();
++        k.m.on_lost(kGuideScene, "unmapped", k.now);
++        k.pass(8200);
++        const std::string during = joined();
++        ok(("badge: kept through an 8.2 s lock, nothing else" + c).c_str(),
++           says(during, "keep badge") && !says(during, "release") && !says(during, "request") &&
++               !says(during, "remap") && k.m.kept(k.badge));
++        k.here(1, {{kGuideScene, 0}, {kBelt, 0}, {kBox, 0}});
++        ok(("badge: its slot back: re-mapped" + c).c_str(), calls_are("remap badge"));
++        k.here(2, {{kGuideScene, 1}, {kBelt, 0}, {kBox, 0}});
++        k.m.on_shown(kGuideScene, k.now);
++        k.pass(60000);
++        ok(("badge: shown again, no more traffic" + c).c_str(), calls_are("") && k.is() == TargetState::Shown);
++    }
++
++    BadgeRig s;   /* out of the car and in again: the belt panel first after the unlock */
++    s.port.keeps = true;
++    s.other_slot_disabled();
++    s.here(1, {{kBelt, 0}, {kBox, 0}});
++    s.logo(true);
++    s.comes_up({{kBelt, 0}, {kBox, 0}});
++    s.pass(1000);
++    s.here(0, {{kGuideScene, 1}, {kBelt, 0}, {kBox, 0}});
++    s.m.on_lost(kGuideScene, "unmapped", s.now);
++    s.pass(500);
++    joined();
++    s.here(2, {{kBelt, 1}, {kBox, 0}});
++    s.pass(2000);
++    const std::string after = joined();
++    ok("badge: the belt panel shown after the lock: the kept badge released, not re-mapped",
++       says(after, "release badge") && !says(after, "request") && !s.m.kept(s.badge));
++}
++
++/* No route, so the HMI has no business in the slot but to warn (a G05,
++ * 2026-12-19: 0x1000314, class 1024, not mapped without a route, parked with
++ * one): mapped behind ours it counts as shown, whichever the KOMBI leaves on
++ * top. */
++static void badge_belts_parked_without_a_route()
++{
++    for (bool contend : {true, false}) {
++        const std::string c = contend ? "" : " (no contend)";
++        BadgeRig r;
++        r.other_slot_disabled();
++        r.here(1, {{kBelt, 0}, {kBox, 0}});
++        r.logo(true, contend);
++        r.comes_up({{kBelt, 0}, {kBox, 0}});
++        r.pass(1000);
++        joined();
++        r.here(2, {{kGuideScene, 1}, {kBelt, 3}, {kBox, 0}});
++        r.pass();
++        const std::string now = joined();
++        ok(("belts, no route, the panel only parked behind ours: released in the same pass, never taken over" + c)
++               .c_str(),
++           says(now, "release badge") && !says(now, "take over") && r.is() == TargetState::Idle);
++        r.here(2, {{kBelt, 1}, {kBox, 0}});
++        r.pass(20000);
++        ok(("belts, no route: not asked for while it is there" + c).c_str(), requested_none(joined()));
++        r.here(1, {{kBelt, 0}, {kBox, 0}});
++        r.pass(1100);
++        ok(("belts, no route: unmapped: back" + c).c_str(), says(joined(), "request badge"));
++    }
++
++    BadgeRig b;
++    b.other_slot_disabled();
++    b.here(2, {{kBelt, 3}, {kBox, 0}});
++    b.logo(true);
++    joined();
++    b.pass(20000);
++    ok("belts, no route: the panel parked there already: not asked for", requested_none(joined()));
++
++    BadgeRig o;   /* anything else of the HMI's there */
++    o.other_slot_disabled();
++    o.here(1, {{kBelt, 0}, {kBox, 0}});
++    o.logo(true);
++    o.comes_up({{kBelt, 0}, {kBox, 0}});
++    o.pass(1000);
++    joined();
++    o.here(2, {{kGuideScene, 1}, {0x01000777, 3}, {kBelt, 0}, {kBox, 0}});
++    o.pass();
++    ok("no route, other content of the HMI's parked behind ours: released too", says(joined(), "release badge"));
++}
++
++/* Routes begin and end while ours is there. */
++static void badge_routes_come_and_go()
++{
++    BadgeRig e;
++    e.other_slot_disabled();
++    e.here(2, {{kBox, 1}, {kBelt, 3}});
++    e.logo(true);
++    e.comes_up({{kBelt, 3}, {kBox, 3}});
++    e.pass(5000);
++    joined();
++    e.here(2, {{kGuideScene, 1}, {kBelt, 3}, {kBox, 0}});   /* the belt panel unmapped a second after the box */
++    e.pass(1000);
++    e.here(2, {{kGuideScene, 1}, {kBelt, 0}, {kBox, 0}});
++    e.pass(60000);
++    ok("badge: a route over, the belt panel gone a second after the box: shown all along, no traffic",
++       calls_are("") && e.is() == TargetState::Shown);
++
++    BadgeRig p;
++    p.other_slot_disabled();
++    p.here(1, {{kBelt, 0}, {kBox, 0}});
++    p.logo(true);
++    p.comes_up({{kBelt, 0}, {kBox, 0}});
++    p.pass(5000);
++    joined();
++    p.here(2, {{kGuideScene, 1}, {kBelt, 3}, {kBox, 0}});   /* a route begins: the belt panel first */
++    p.pass(50);
++    p.here(2, {{kBox, 1}, {kBelt, 3}});
++    p.pass(1200);
++    std::string calls = joined();
++    ok("badge: a route begins with the belt panel: released, then asked for again",
++       says(calls, "release badge") && says(calls, "request badge"));
++    p.here(2, {{kBox, 1}, {kBelt, 3}, {kGuideScene, 3}});
++    p.m.on_parked(kGuideScene, p.now);
++    p.pass(2000);
++    ok("badge: and over the box", says(joined(), "take over badge 0x1000310"));
++
++    /* Twenty routes in two minutes, the box over ours each time: not the HMI
++     * taking its slot back, so never given up. */
++    BadgeRig m;
++    m.other_slot_disabled();
++    m.here(1, {{kBelt, 0}, {kBox, 0}});
++    m.logo(true);
++    m.comes_up({{kBelt, 0}, {kBox, 0}});
++    m.pass(5000);
++    logged();
++    int overs = 0;
++    for (int k = 0; k < 20; k++) {
++        joined();
++        m.here(2, {{kBox, 1}, {kGuideScene, 3}, {kBelt, 3}});
++        m.m.on_parked(kGuideScene, m.now);
++        m.pass(2500);
++        overs += says(joined(), "take over badge 0x1000310");
++        m.here(2, {{kGuideScene, 1}, {kBelt, 3}, {kBox, 3}});
++        m.m.on_shown(kGuideScene, m.now);
++        m.pass(300);
++        m.here(2, {{kGuideScene, 1}, {kBelt, 0}, {kBox, 0}});
++        m.pass(3200);
++    }
++    const bool quiet = logged().find("given up") == std::string::npos;
++    ok("badge: twenty routes in two minutes: over the box every time, never given up",
++       overs == 20 && quiet && m.is() == TargetState::Shown);
++
++    /* The HMI taking the slot back each time ours is over its box: that is a
++     * fight, and it ends as any hold's. */
++    BadgeRig f;
++    f.other_slot_disabled();
++    f.here(2, {{kBox, 1}, {kBelt, 3}});
++    f.logo(true);
++    f.comes_up({{kBelt, 3}, {kBox, 3}});
++    f.pass(5000);
++    logged();
++    for (int k = 0; k < 8; k++) {
++        f.here(2, {{kBox, 1}, {kGuideScene, 3}, {kBelt, 3}});
++        f.m.on_parked(kGuideScene, f.now);
++        f.pass(2500);
++        if (f.is() != TargetState::Parked)
++            break;
++        f.here(2, {{kGuideScene, 1}, {kBelt, 3}, {kBox, 3}});
++        f.m.on_shown(kGuideScene, f.now);
++        f.pass(300);
++    }
++    joined();
++    f.pass(60000);
++    ok("badge: the box back over ours again and again: given up, the box left",
++       logged().find("given up") != std::string::npos && requested_none(joined()) && f.is() == TargetState::Idle);
++}
++
++/* The wrong slot is another place on the cluster: no guess without a ground. */
++static void badge_finds_its_slot()
++{
++    auto slot_of = [](const std::vector<std::pair<uint64_t, uint32_t>> &a, uint32_t sa,
++                      const std::vector<std::pair<uint64_t, uint32_t>> &b, uint32_t sb) {
++        BadgeRig r;
++        std::vector<SlotInfo> table;   /* one report: the KOMBI names every slot in each */
++        for (const auto &side : {std::make_tuple(kGuideSlot, sa, a), std::make_tuple(kOtherGuideSlot, sb, b)})
++            for (const auto &mp : std::get<2>(side)) {
++                SlotInfo s;
++                s.slot = std::get<0>(side); s.status = std::get<1>(side);
++                s.content = mp.first; s.map_status = mp.second;
++                table.push_back(s);
++            }
++        r.m.on_slots(table, r.now);
++        r.logo(true);
++        joined();
++        r.pass(3000);
++        const uint64_t s = r.m.targets()[r.badge].slot;
++        return says(joined(), "request badge") == (s != 0) ? s : (uint64_t)-1;
++    };
++    ok("badge slot: 0x105 enabled, 0x103 not (a G05): 0x105", slot_of({{0, 0}}, 1, {{0, 0}}, 0) == kGuideSlot);
++    ok("badge slot: the other way round: 0x103", slot_of({{0, 0}}, 0, {{0, 0}}, 1) == kOtherGuideSlot);
++    ok("badge slot: both enabled, nothing listed: none", slot_of({{0, 0}}, 1, {{0, 0}}, 1) == 0);
++    ok("badge slot: both enabled, the panels listed in 0x103: 0x103",
++       slot_of({{0, 0}}, 1, {{kBelt, 0}, {kBox, 0}}, 1) == kOtherGuideSlot);
++    ok("badge slot: both enabled, both list them: none", slot_of({{kBox, 0}}, 1, {{kBelt, 0}}, 1) == 0);
++    ok("badge slot: the panels listed in a disabled one: the enabled one",
++       slot_of({{kBelt, 0}, {kBox, 0}}, 0, {{0, 0}}, 1) == kOtherGuideSlot);
++    ok("badge slot: 0x103 not reported, nothing listed: none", slot_of({{0, 0}}, 1, {}, 0) == 0);
++    ok("badge slot: 0x103 not reported, the panels listed in 0x105: 0x105",
++       slot_of({{kBelt, 0}}, 1, {}, 0) == kGuideSlot);
++
++    BadgeRig m;   /* guessed, then the box in the other slot */
++    m.rows(kGuideSlot, 1, {{0, 0}});
++    m.rows(kOtherGuideSlot, 0, {{0, 0}});
++    m.logo(true);
++    m.comes_up();
++    m.pass(5000);
++    joined();
++    m.rows(kOtherGuideSlot, 2, {{kBox, 1}, {kBelt, 3}});
++    m.pass(1500);
++    const std::string calls = joined();
++    ok("badge slot: the box elsewhere: after it", says(calls, "release badge") && says(calls, "request badge") &&
++                                                        m.m.targets()[m.badge].slot == kOtherGuideSlot);
++}
++
+ int main()
+ {
++    badge_without_a_route();
++    badge_on_an_empty_slot();
++    badge_and_the_turn_box();
++    badge_and_the_seat_belts();
++    badge_without_layers_is_the_hold();
++    badge_through_a_lock();
++    badge_belts_parked_without_a_route();
++    badge_routes_come_and_go();
++    badge_finds_its_slot();
+     incident_lines();
+     refcount_and_linger();
+     timeout_and_ladder();
+-- 
+2.50.0
+

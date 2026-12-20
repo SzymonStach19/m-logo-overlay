@@ -1,353 +1,123 @@
 'use strict';
 /**
- * output.js - what M Logo Overlay puts on cluster-render's `panel` target, through one client (szs_mlogo): the stages
- * of stages.js logoStages. Taken from Horology Cluster 0.2 (car-proven build sequence), its test steps removed.
+ * output.js - the logo on the cluster: one image layer (mlogo.js) on one of cluster-render's targets (spot.js), through
+ * one client. Node 8.
  *
- *   const out = createOutput({ ClusterRender, socketPath, log, cfg, guard, art, fault, diag, name, label, stages, deadman })
- *   out.arm(variant)   connect; true when it armed anew (false: already armed for that variant; another one:
- *                      dropped and connected again, so the stages are built anew)
- *   out.show(frame)    build the stages if they are not built yet, then show them (below); call it again freely
- *   out.update(frame)  live uniforms, only those that changed
- *   out.tick(now)      the build's status asks, the hand-over wait, the stuck check; a release check's deadline
- *   out.pump(now)      the dead-man re-arm while shown (every cfg.safety.aliveRearmMs)
- *   out.wireStats()    { blocked, ticks }: pump ticks since the last call, and how many found the socket blocked; resets
- *   out.drop(why)      every layer dropped (removed, not hidden), the build starts over on the
- *                      next show. The release is checked on this connection (status().release)
- *   out.disarm(why)    drop, then close the connection (the service removes the assets with it)
- *   out.requestStatus(why)  the service's status text, parsed into status().renderer (logged when why is given)
- *   out.status()       { link, armed, units, shown, target, holder, reason, rendering, uploaded, targets, cap, lastError,
- *                        layers, busy, warm, others, release, renderer, build }
+ *   const out = createOutput({ ClusterRender, socketPath, log, cfg, guard, diag, fault })
+ *   out.open()                 connect; true when it was closed
+ *   out.close(why)             the connection closed, the layer with it; true when it was open
+ *   out.show(look, spot, over) the logo there: its layer made when there is none, made again for another place, size,
+ *                              shadow or brightness, only moved for another Height or Left / right. over: on `badge`,
+ *                              the logo takes the place from BMW's turn arrow (contend); false: it leaves it to the
+ *                              arrow. Call it as often as you like. False: the service took no layer
+ *   out.hide()                 hidden; the layer is kept, so it is back at once
+ *   out.ask()                  the service's status asked for (status().seen)
+ *   out.status()               { link: 'none' | 'connecting' | 'ready', targets (the hello's), spot, visible, layer: { state,
+ *                              reason } (the service's word on the layer), target: { state, holder, reason } (of its
+ *                              place), seen (spot.js parseStatus), seenAt, lastError }
  *
- * The build, G's Dash's call sequence (nickgcode/idrive7-apps fcluster.js) one stage at a time: nothing before the first
- * status answer; cfg.build.handoverMs after another app's HUD or panel let go of the shared scene id; then per stage:
- * its assets not sent yet (checked against the renderer's pixel memory first) and their pixels, its layer made HIDDEN,
- * a status; CONFIRMED by the answer to a status asked after the make, with no error event for its refs; LIFTED: u_alive
- * 0 and visible, drawn clear, so the renderer asks for the panel and writes the assets; WRITTEN when a status lists
- * every asset of ours with a write; then its samplers bound and its static uniforms sent, and the next stage. SHOWN
- * once every stage is: the live uniforms, u_alive 1 (the client's own value while shown, so a KOMBI that does not play
- * renderer animations still draws it: the 0.1.1 cover's fault) and the dead-man animation, the top layer first. A refusal, a layer error or a stage not done within cfg.build.stuckMs stops the build: fault()
- * (main.js counts it as a safety error) and status().build says which stage and why.
- * A refused message or a layer error at any time goes to fault(text).
+ * The client makes the layer again by itself when the service restarts. A layer the service refuses goes to fault(text)
+ * and is forgotten: the next show() makes a new one.
  */
-const ST = require('./stages');
-const RD = require('./renderer');
-const kib = (b) => (b / 1048576).toFixed(1) + ' MiB';
+const M = require('./mlogo');
+const S = require('./spot');
 
 function createOutput(o) {
-    const cfg = o.cfg, log = o.log, guard = o.guard, fault = o.fault || (() => {}), diag = o.diag || (() => {});
-    const name = o.name || 'szs_mlogo', label = o.label || 'logo', deadman = o.deadman !== false, RC = cfg.renderer, B = cfg.build;
-    // o.stages: a list, or a function giving the list (built again at each build)
-    const stagesNow = () => (typeof o.stages === 'function' ? o.stages() : o.stages || []);
-    let allStages = stagesNow();
-    let cr = null, link = 'none', armedUnits = null, uploaded = 0, shown = false;
-    let assets = {}, layers = {}, targets = {}, layerSt = {}, lastError = null, cap = null, renderer = null, statusWhy = '', check = null, release = null;
-    let wire = { blocked: 0, ticks: 0 };   // wireStats
-    let mineTill = 0;                   // after our own drop the panel's state is still ours until it says lingering or idle
-    let asked = 0, answered = 0, askAt = 0, freeAt = -Infinity, busyWas = '', errRefs = {};
-    let run = null, lastStop = null, frame = {}, lastRearm = -Infinity;
+    const cfg = o.cfg, log = o.log, guard = o.guard, diag = o.diag || (() => {}), fault = o.fault || (() => {});
+    let cr = null, link = 'none', targets = {}, seen = null, seenAt = null, seenLine = null, lastError = null;
+    const none = () => ({ ref: 0, spot: null, key: '', x: 0, y: 0, visible: false, over: false, state: '', reason: '' });
+    let lg = none();
 
-    const summary = (st) => Object.keys(st.targets).filter((t) => t === 'panel' || t === 'hud').map((t) => t + ' ' + st.targets[t].state + (st.targets[t].reason ? ' (' + st.targets[t].reason + ')' : '') + (st.targets[t].rendering ? '; ' + st.targets[t].rendering : ''))
-        .concat(st.layers.filter((l) => l.target === 'panel' || l.target === 'hud').map((l) => l.app + ' ' + l.kind + ' on ' + l.target + ' ' + l.state + (l.reason ? ' - ' + l.reason : ''))).join(', ');
-    function finishCheck(v) {
-        const c0 = check;
-        check = null;
-        v.ms = Date.now() - c0.at;
-        const text = RD.verdictText(v, c0.why);
-        if (v.ok) log.info(text); else log.warn(text);
-        diag(text);
-        release = Object.assign(v, { text, short: RD.verdictShort(v), why: c0.why, at: Date.now() });
+    function forget() {
+        if (cr && lg.ref) cr.drop(lg.ref);
+        lg = none();
     }
-    function ask() { if (cr && cr.ready) { cr.status(); asked++; askAt = Date.now(); } }
-    function requestStatus(why) {
-        if (!cr || !cr.ready) return false;
-        if (why) statusWhy = why;
-        ask();
-        return true;
-    }
-    /** We hold a layer on the panel (or did a moment ago): the panel being wanted is then us, not another app. */
-    const mine = (now) => shown || Object.keys(layers).length > 0 || now < mineTill;
-    /** Another app let go of the HUD or the panel (the shared scene id): the build waits cfg.build.handoverMs from now. */
-    function seeTargets(now) {
-        const busy = RD.busyOf(targets, mine(now));
-        if (busyWas && !busy) freeAt = now;
-        busyWas = busy;
-        if (targets.hud && targets.hud.state === 'lingering') freeAt = now;
-    }
-    function onEvent(ev) {
-        const now = Date.now();
-        if (ev.ev === 'target') {
-            const was = targets[ev.target] || {}, t = { state: ev.state, holder: ev.holder || '', reason: ev.reason || '', rendering: ev.rendering || '' };
-            targets[ev.target] = t;
-            const changed = was.state !== t.state || was.holder !== t.holder || was.reason !== t.reason || was.rendering !== t.rendering;
-            if ((ev.target === 'panel' || ev.target === 'hud') && changed) {
-                log.info('cluster-render: target ' + ev.target + ' ' + t.state + (t.holder && t.holder !== 'none' ? ' holder ' + t.holder : '') + (t.reason ? ' (' + t.reason + ')' : '') +
-                    (t.rendering && t.rendering !== 'none' ? ', rendering ' + t.rendering : ''));
-            }
-            if (ev.target === 'panel' && (t.state === 'idle' || t.state === 'lingering')) mineTill = 0;
-            if (check && !check.asked && ev.target === 'panel' && (t.state === 'idle' || t.state === 'unavailable')) { check.asked = true; requestStatus('release check'); }
-            seeTargets(now);
-        } else if (ev.ev === 'layer') {
-            layerSt[ev.ref] = { state: ev.state, reason: ev.reason || '' };
-            if (ev.state === 'error') errRefs[ev.ref] = 'layer error' + (ev.reason ? ': ' + ev.reason : '');
-        } else if (ev.ev === 'budget') {
-            if (cap !== ev.cap_kb_per_s) log.info('cluster-render: upload cap ' + ev.cap_kb_per_s + ' KB/s' + (ev.reason ? ' (' + ev.reason + ')' : ''));
-            cap = ev.cap_kb_per_s;
-        } else if (ev.ev === 'error') {
-            lastError = { op: ev.op, ref: ev.ref, reason: ev.reason, at: now };
-            if (ev.op !== 'drop') errRefs[ev.ref] = ev.op + ': ' + ev.reason;
-        } else if (ev.ev === 'status') {
-            renderer = RD.parseStatus(ev.text);
-            answered++;
-            if (statusWhy) log.info('cluster-render status (' + statusWhy + '): ' + summary(renderer));
-            statusWhy = '';
-            if (check && check.asked) finishCheck(RD.verdictOf(renderer));
-            if (run) advance(now);
-        }
-    }
-
-    function client() {
-        const c = new o.ClusterRender(name, o.socketPath);
-        link = 'connecting';
-        RD.tap(c, diag, guard('cr event', (ev) => { if (cr === c) onEvent(ev); }));
+    function open() {
+        if (cr) return false;
+        const c = new o.ClusterRender(S.APP, o.socketPath);
+        cr = c; link = 'connecting';
         c.on('ready', guard('cr ready', () => {
             if (cr !== c) return;
-            link = 'ready'; asked = 0; answered = 0;
-            log.info('cluster-render: connected (' + c.backend + ', ' + c.targets + ')' + (name === 'szs_mlogo' ? '' : ' as ' + name));
-            requestStatus('connected');
+            link = 'ready'; targets = {};
+            log.info('cluster-render: connected (' + c.backend + ', ' + c.targets + ')');
+            c.status();
         }));
         c.on('disconnected', guard('cr disconnected', () => {
             if (cr !== c) return;
-            link = 'connecting'; targets = {}; asked = 0; answered = 0;
+            link = 'connecting'; targets = {}; seen = null; seenAt = null;
             log.warn('cluster-render: connection lost, reconnecting');
         }));
-        // during a build: the stage and why are kept first (stop drops its layers), then the one error is counted
+        c.on('target', guard('cr target', (name, state, holder, reason) => {
+            if (cr !== c) return;
+            const was = targets[name] || {};
+            targets[name] = { state, holder: holder || '', reason: reason || '' };
+            if (name === lg.spot && (was.state !== state || was.reason !== (reason || ''))) {
+                log.info('cluster-render: ' + name + ' ' + state + (holder && holder !== 'none' ? ', held by ' + holder : '') + (reason ? ' (' + reason + ')' : ''));
+            }
+        }));
         c.on('layer', guard('cr layer', (ref, state, reason) => {
-            if (cr !== c || state !== 'error') return;
-            const note = stageNote();
-            if (note) stop('layer error' + (reason ? ': ' + reason : ''), true);
-            fault('cluster-render: layer ' + ref + ' error' + (reason ? ' (' + reason + ')' : '') + note);
+            if (cr !== c || ref !== lg.ref) return;
+            lg.state = state; lg.reason = reason || '';
+            diag('layer on ' + lg.spot + ': ' + state + (reason ? ' - ' + reason : ''));
+            if (state === 'error') { const why = 'cluster-render: the logo\'s layer failed' + (reason ? ' (' + reason + ')' : ''); forget(); fault(why); }
         }));
         c.on('refused', guard('cr refused', (op, ref, reason) => {
             if (cr !== c || op === 'drop') return;
-            const note = stageNote();
-            if (note) stop('refused: ' + op + ': ' + reason, true);
-            fault('cluster-render refused ' + op + ' ' + ref + ': ' + reason + note);
+            lastError = { op, reason: String(reason || ''), at: Date.now() };
+            if (op === 'layer' && ref === lg.ref) forget();     // dropped: the client would send it again with the next connection
+            fault('cluster-render refused ' + op + ': ' + reason);
+        }));
+        c.on('status', guard('cr status', (text) => {
+            if (cr !== c) return;
+            seen = S.parseStatus(text); seenAt = Date.now();
+            const line = seen.layers.map((l) => l.app + ' on ' + l.target + ' ' + l.state).join(', ');
+            if (line !== seenLine) { seenLine = line; diag('on the cluster: ' + (line || 'nothing')); }     // only what changed: asked every second
         }));
         c.connect();
-        return c;
+        return true;
     }
-    const stageNote = () => (run && run.i < run.list.length ? ' (stage ' + (run.i + 1) + ' ' + run.list[run.i].name + ')' : '');
-
-    function sendAsset(a) {
-        if (assets[a.name]) return 0;
-        const px = a.px();
-        const ref = cr.asset({ target: 'panel', format: a.format, w: a.w, h: a.h, sampling: a.sampling || 'nearest' });
-        if (!ref) throw new Error('cluster-render client refused asset ' + a.name);
-        if (!cr.pixels(ref, null, px)) throw new Error('cluster-render client refused the pixels of ' + a.name);
-        assets[a.name] = ref;
-        uploaded += px.length;
-        diag('> pixels ' + a.name + ' (asset ' + ref + ', ' + a.format + ' ' + a.w + 'x' + a.h + '): ' + px.length + ' B');
-        return px.length;
-    }
-
-    function arm(variant) {
-        variant = String(variant || '');
-        if (cr && armedUnits === variant) return false;
-        if (cr) disarm('look changed');
-        cr = client();
-        armedUnits = variant;
-        uploaded = 0;
-        release = null;
+    function close(why) {
+        if (!cr) return false;
+        try { cr.close(); } catch (e) { /* closing */ }
+        cr = null; link = 'none'; targets = {}; seen = null; seenAt = null; lg = none();
+        log.info('cluster-render: closed (' + why + ')');
         return true;
     }
 
-    function uni(l, n, v, opts) {
-        const k = n + ':' + v.join(' ');
-        if (l.u[n] === k) return;
-        l.u[n] = k;
-        cr.uniform(l.ref, n, v, opts);
-    }
-
-    /* ---------- the build ---------- */
-    /** The build stops: which stage and why are kept for status().build; its layers dropped; one error (fault) unless counted. */
-    function stop(why, counted) {
-        if (!run || run.state === 'shown') return;
-        const s = run.list[Math.min(run.i, run.list.length - 1)], used = run.list.filter((x) => x.on(frame));
-        lastStop = { n: used.indexOf(s) + 1, of: used.length, name: s.name, why, at: Date.now() };
-        const text = label + ': build stopped at stage ' + lastStop.n + ' of ' + lastStop.of + ' ' + lastStop.name + ': ' + why;
-        log.warn(text);
-        diag(text);
-        drop('build stopped');
-        if (!counted) fault('cluster-render: ' + label + ' stage ' + lastStop.n + ' ' + lastStop.name + ' ' + why);
-    }
-    function startStage(now) {
-        const s = run.list[run.i], add = s.assets.filter((a) => !assets[a.name]);
-        const need = add.reduce((b, a) => b + ST.bytesOf(a) * 2, 0), mem = RD.memoryOf(renderer, name);
-        if (need && mem.all + need + RC.marginBytes > RC.pixelBytes) {
-            stop('not sent: the renderer\'s pixel memory is full (' + kib(mem.all) + ' in use' + (mem.others.length ? ': ' + mem.others.join(', ') : '') + ', ' + kib(need) + ' needed)');
-            return;
+    function show(look, spot, over) {
+        if (!cr || !spot) return false;
+        const key = M.keyOf(look), box = M.boxOf(look, cfg), at = S.onSpot(box, spot, cfg), P = cfg.spots[spot];
+        const contend = spot === 'badge' && over === true;
+        if (lg.ref && (lg.spot !== spot || lg.key !== key)) forget();
+        if (!lg.ref) {
+            const img = M.render(look);
+            const ref = cr.image({ target: spot, klass: P.klass, z: P.z, x: at.x, y: at.y, w: img.w, h: img.h, visible: true, exclusive: false, contend });
+            if (!ref) return false;
+            lg = { ref, spot, key, x: at.x, y: at.y, visible: true, over: contend, state: 'sent', reason: '' };
+            cr.pixels(ref, null, img.px);
+            log.info('logo: on ' + spot + ' at ' + at.x + ', ' + at.y + ', ' + img.w + ' x ' + img.h + ' px' + (spot === 'badge' ? contend ? ', over BMW\'s turn arrow' : ', BMW\'s turn arrow kept' : ''));
+            return true;
         }
-        const bytes = add.reduce((b, a) => b + sendAsset(a), 0);
-        const ref = cr.effect(Object.assign({ target: 'panel', klass: B.klass, z: s.z, exclusive: false, contend: false, visible: false, fs: s.fs }, { x: s.rect.x, y: s.rect.y, w: s.rect.w, h: s.rect.h }));
-        if (!ref) throw new Error('cluster-render client refused layer ' + s.id);
-        layers[s.id] = { ref, u: {}, anim: 0, stage: s, alive: deadman };
-        run.state = 'confirming'; run.at = now; run.askFrom = asked + 1;
-        diag(label + ': stage ' + (run.i + 1) + ' ' + s.name + ' made hidden (layer ' + ref + ', ' + add.length + ' assets, ' + bytes + ' B)');
-        ask();
+        const set = {};
+        if (at.x !== lg.x) set.x = lg.x = at.x;
+        if (at.y !== lg.y) set.y = lg.y = at.y;
+        if (!lg.visible) set.visible = lg.visible = true;
+        if (contend !== lg.over) set.contend = lg.over = contend;
+        if (Object.keys(set).length) cr.set(lg.ref, set);
+        return true;
     }
-    function lift(s, l) {
-        uni(l, 'u_alive', [0]);
-        cr.set(l.ref, { visible: true });
-        run.state = 'writing'; run.askFrom = asked + 1;
-        ask();
-    }
-    function bind(s, l) {
-        Object.keys(s.binds).forEach((smp) => cr.bind(l.ref, smp, assets[s.binds[smp]]));
-        s.statics().forEach((x) => uni(l, x[0], x[1], x[2]));
-        diag(label + ': stage ' + (run.i + 1) + ' ' + s.name + ' confirmed and written: bound');
-    }
-    /** The status answered: the stage under way moves on when the renderer says so (only answers to asks after its last step). */
-    function advance(now) {
-        if (run.state === 'handover' || run.state === 'shown' || answered < run.askFrom) return;
-        if (run.state === 'waiting') { begin(now); return; }
-        const s = run.list[run.i], l = layers[s.id];
-        const bad = Object.keys(layers).map((k) => layers[k].ref).concat(Object.keys(assets).map((k) => assets[k])).map((r) => errRefs[r]).filter(Boolean)[0];
-        if (bad) { stop('refused: ' + bad, true); return; }
-        if (run.state === 'confirming') { lift(s, l); return; }
-        const up = RD.uploadsOf(renderer, name, 'panel'), want = Object.keys(assets).length;
-        if (up.listed < want || up.unwritten) return;   // asked again on the next tick
-        bind(s, l);
-        run.i++;
-        while (run.i < run.list.length && !run.list[run.i].on(frame)) run.i++;
-        if (run.i < run.list.length) startStage(now); else showAll(now);
-    }
-    function begin(now) {
-        if (!cr || !cr.ready || !answered) { run.state = 'waiting'; run.askFrom = 1; return; }
-        if (now - freeAt < B.handoverMs && now >= freeAt) {
-            if (run.state !== 'handover') log.info(label + ': waiting ' + ((B.handoverMs - (now - freeAt)) / 1000).toFixed(1) + ' s for the HUD to let go of the shared scene');
-            run.state = 'handover';
-            return;
-        }
-        run.i = 0;
-        while (run.i < run.list.length && !run.list[run.i].on(frame)) run.i++;
-        startStage(now);
-    }
-    function showAll(now) {
-        const ids = run.list.filter((s) => layers[s.id]).map((s) => s.id).reverse();
-        ids.forEach((id) => {
-            const l = layers[id];
-            l.stage.live(frame).forEach((x) => uni(l, x[0], x[1], x[2]));
-            uni(l, 'u_alive', [1]);          // the client's own value while shown: drawn whether or not the KOMBI plays the animation
-            if (l.alive) l.anim = cr.animate(l.ref, { property: 'uniform', name: 'u_alive', keys: cfg.safety.aliveKeys, loop: false, interp: 'linear' });
-        });
-        run.state = 'shown';
-        shown = true; check = null; lastRearm = now; lastStop = null;
-        const seen = {}, mem = run.list.reduce((b, s) => b + s.assets.reduce((x, a) => { if (seen[a.name] || !assets[a.name]) return x; seen[a.name] = true; return x + ST.bytesOf(a) * 2; }, 0), 0);
-        log.info(label + ': shown (' + ids.length + ' layers, ' + Object.keys(assets).length + ' assets, ' + kib(mem) + ' of renderer memory, built in ' + (now - run.t0) + ' ms)');
-        log.info('cluster-render: layers ' + ids.slice().reverse().map((id) => id + '#' + layers[id].ref).join(', '));
-    }
-
-    /** Builds and shows the stages; frame: the latest values (the build shows with them). */
-    function show(f) {
-        frame = f || {};
-        if (!cr || shown || run) return;
-        allStages = stagesNow();
-        run = { list: allStages, i: 0, state: 'waiting', askFrom: 1, at: Date.now(), t0: Date.now() };
-        begin(Date.now());
-    }
-
-    function update(f) {
-        frame = f || {};
-        if (!cr || !shown || !run) return;
-        run.list.forEach((s) => {
-            const l = layers[s.id];
-            if (!l) return;
-            s.live(frame).forEach((x) => uni(l, x[0], x[1], x[2]));
-        });
-    }
-    /** The dead-man: a NEW animation holding u_alive first, then the previous one stopped (never a moment with none). */
-    function rearm(l) {
-        const a = cr.animate(l.ref, { property: 'uniform', name: 'u_alive', keys: cfg.safety.aliveKeys, loop: false, interp: 'linear' });
-        if (!a) return;
-        const old = l.anim;
-        l.anim = a;
-        if (old && old !== a) cr.stop(l.ref, old);
-    }
-    function pump(now) {
-        if (cr) { wire.ticks++; if (cr.blocked) wire.blocked++; }   // the socket's backlog, for the 30 s log line (read only)
-        if (!cr || !shown) return false;
-        let did = false;
-        // a backward clock jump re-arms at once (KB-ANY-204)
-        if (now < lastRearm || now - lastRearm >= cfg.safety.aliveRearmMs) {
-            lastRearm = now;
-            Object.keys(layers).forEach((k) => { if (layers[k].alive) { rearm(layers[k]); did = true; } });
-        }
-        return did;
-    }
-
-    function tick(now) {
-        if (check && !check.asked && (now - check.at >= RC.verifyMs || now < check.at)) { check.asked = true; check.at2 = now; requestStatus('release check after ' + RC.verifyMs / 1000 + ' s'); }
-        if (check && check.asked && check.at2 && now - check.at2 >= 2000) finishCheck({ ok: false, ours: 0, panel: 'no status reply', others: [] });
-        if (run && !shown) {
-            if (run.state === 'handover' || run.state === 'waiting') begin(now);
-            else if (now - run.at >= B.stuckMs || now < run.at) {
-                const l = layers[run.list[run.i].id], up = RD.uploadsOf(renderer, name, 'panel'), p = targets.panel || {};
-                stop((run.state === 'confirming' ? 'not confirmed by the renderer' : 'its art not written (' + up.unwritten + ' of ' + up.listed + ' assets unwritten, ' + up.failed + ' failed writes)') +
-                    ' after ' + B.stuckMs / 1000 + ' s; panel ' + (p.state || 'unknown') + (l && layerSt[l.ref] ? ', layer ' + layerSt[l.ref].state + (layerSt[l.ref].reason ? ' - ' + layerSt[l.ref].reason : '') : ''));
-            } else if (now - askAt >= B.askMs || now < askAt) ask();
-        }
-        return pump(now);
-    }
-
-    function drop(why) {
-        const keys = Object.keys(layers);          // the stages in build order
-        if (cr) keys.forEach((k) => cr.drop(layers[k].ref));
-        layers = {};
-        const had = keys.length > 0;
-        if (shown) log.info(label + ': dropped (' + why + ')');
-        else if (run && keys.length && why !== 'build stopped') log.info(label + ': build dropped at stage ' + (run.i + 1) + ' (' + why + ')');
-        shown = false;
-        run = null; errRefs = {};
-        if (cr && keys.length && had) { check = { why, at: Date.now(), asked: false }; mineTill = Date.now() + RC.lingerMs + 6000; }
-    }
-
-    function disarm(why) {
-        const was = !!cr;
-        drop(why);
-        check = null;                       // the connection goes with it: main.js checks this release with a watcher
-        if (cr) { cr.close(); log.info('cluster-render: closed (' + why + ')' + (name === 'szs_mlogo' ? '' : ' as ' + name)); }
-        cr = null; link = 'none'; armedUnits = null; assets = {}; targets = {}; layerSt = {}; renderer = null; mineTill = 0; asked = 0; answered = 0;
-        return was;
-    }
-
-    function layerCounts() {
-        const out = {};
-        Object.keys(layers).forEach((n) => { const s = layerSt[layers[n].ref], k = s ? s.state + (s.reason ? ' (' + s.reason + ')' : '') : 'sent'; out[k] = (out[k] || 0) + 1; });
-        return out;
-    }
-    const STATE_WORD = { waiting: 'waiting for the renderer', handover: 'waiting for the HUD to let go of the shared scene', confirming: 'waiting for the renderer to confirm its layer',
-        writing: 'waiting for the renderer to write its art', shown: 'shown' };
-    function buildStatus() {
-        const used = allStages.filter((s) => s.on(frame));
-        if (run) {
-            const s = run.list[Math.min(run.i, run.list.length - 1)], n = run.state === 'shown' ? used.length : used.indexOf(s) + 1;
-            return { state: run.state, n, of: used.length, name: run.state === 'shown' ? '' : s.name, word: STATE_WORD[run.state], why: '', stop: lastStop };
-        }
-        return { state: lastStop ? 'stopped' : 'idle', n: lastStop ? lastStop.n : 0, of: used.length, name: lastStop ? lastStop.name : '', word: lastStop ? 'stopped' : 'not built', why: lastStop ? lastStop.why : '', stop: lastStop };
+    function hide() {
+        if (cr && lg.ref && lg.visible) { cr.set(lg.ref, { visible: false }); lg.visible = false; }
     }
 
     return {
-        arm, disarm, show, update, drop, tick, pump, requestStatus,
-        /** Pump ticks since the last call, and how many found the socket blocked (its write buffer full); then resets. */
-        wireStats: () => { const w = wire; wire = { blocked: 0, ticks: 0 }; return w; },
-        status: () => {
-            const p = targets.panel || {};
-            return {
-                link, armed: !!cr, units: armedUnits, shown, target: p.state || null, holder: p.holder || null, reason: p.reason || '', rendering: p.rendering || '',
-                uploaded, targets, cap, lastError, layers: layerCounts(), busy: cr ? RD.busyOf(targets, mine(Date.now())) : '', warm: RD.warmOf(renderer),
-                others: RD.othersOn(renderer, ['panel', 'hud']), release, renderer, build: buildStatus(),
-            };
-        },
+        open, close, show, hide,
+        ask() { if (cr && link === 'ready') cr.status(); },
+        status: () => ({
+            link, targets: cr && link === 'ready' ? String(cr.targets || '') : '', spot: lg.spot, visible: lg.visible,
+            layer: { state: lg.state, reason: lg.reason }, target: targets[lg.spot] || { state: '', holder: '', reason: '' },
+            seen, seenAt, lastError,
+        }),
     };
 }
 

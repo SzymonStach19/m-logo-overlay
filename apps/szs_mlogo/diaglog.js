@@ -1,7 +1,7 @@
 'use strict';
 /**
- * diaglog.js - M Track's compact diagnostic log: what it sent to cluster-render and what came back (renderer.js tap),
- * every release check, in <data dir>/mlogo-diag.log, one line each with its UTC time
+ * diaglog.js - a compact diagnostic log: what the cluster renderer said about the logo's layer and who else is on the
+ * cluster, when it changes (output.js), in <data dir>/mlogo-diag.log, one line each with its UTC time
  * (newlines folded to " | "). Past maxKb the file becomes mlogo-diag.log.1. Never throws: a data folder that cannot
  * be written only loses the diagnostics. Node 8.
  *

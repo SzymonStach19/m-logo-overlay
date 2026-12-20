@@ -11,7 +11,7 @@ const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ml-place-'));
 module.exports = [
     ['defaults, snapped to 10 px and clamped, saved and read back', () => {
         const d = dir(), p = createPlace({ fs, dir: d, cfg });
-        assert.deepStrictEqual(p.values(), { logoLift: 160, logoShift: 0 });
+        assert.deepStrictEqual(p.values(), { logoLift: 550, logoShift: 0 });
         assert.strictEqual(p.set('logoShift', 33), true);
         assert.strictEqual(p.values().logoShift, 30);
         assert.strictEqual(p.set('logoShift', 30), false, 'unchanged');
@@ -30,6 +30,6 @@ module.exports = [
         assert.strictEqual(createPlace({ fs, dir: dir(), cfg, legacy: { logoLift: 300 } }).values().logoLift, 300);
         const d = dir();
         fs.writeFileSync(path.join(d, 'place.json'), '{nope');
-        assert.deepStrictEqual(createPlace({ fs, dir: d, cfg }).values(), { logoLift: 160, logoShift: 0 });
+        assert.deepStrictEqual(createPlace({ fs, dir: d, cfg }).values(), { logoLift: 550, logoShift: 0 });
     }],
 ];

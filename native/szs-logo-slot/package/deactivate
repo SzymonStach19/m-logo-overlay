@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SzymonStach19
+#
+# Run by the Store, as root, before this part is removed: the installed cluster renderer takes over while everything is
+# still in place. It never keeps the removal from going on.
+echo "off 0" > /run/szs-logo-slot
+systemctl try-restart cluster-render.service
+exit 0

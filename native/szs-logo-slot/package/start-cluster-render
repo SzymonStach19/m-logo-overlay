@@ -1,0 +1,39 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SzymonStach19
+#
+# cluster-render.service starts this in place of cluster-render (50-szs-logo-slot.conf). It becomes one of two programs:
+# the renderer with a place for the M logo, which is in this folder, or the installed one, as if this were not here:
+#  - when the installed one is another version than ours was made from (the Store updated it),
+#  - while this part is being removed (deactivate),
+#  - for the rest of the drive, when ours does not stay up: after three starts within a minute.
+here=/var/opt/szs-logo-slot/current
+own=/var/opt/cluster-render/current
+base=0.10.0
+starts=/dev/shm/szs-logo-slot.starts    # the uptime at each start of ours; gone with the next start of the car
+
+ours() {
+    version=$(tr '{,' '\n\n' < $own/component.json | sed -n 's/^ *"version" *: *"\([^"]*\)".*/\1/p' | head -n 1)
+    [ "$version" = $base ] || return 1
+    [ -x $here/cluster-render ] && [ -x $here/cluster-render-idrive7 ] || return 1
+    state=on since=0
+    [ -r /run/szs-logo-slot ] && read -r state since < /run/szs-logo-slot
+    [ "$state" = off ] && return 1
+    read -r now rest < /proc/uptime
+    now=${now%.*} one=-60 two=-60
+    if [ -r $starts ]; then
+        while read -r t; do
+            [ "$t" -ge "$since" ] || continue       # before this was installed
+            [ $((t - one)) -lt 60 ] && return 1
+            one=$two two=$t
+        done < $starts
+    fi
+    echo "$now" >> $starts
+    return 0
+}
+
+# guide_badge before the rest, so cluster-render.local.conf can still say 0
+if ours 2> /dev/null; then
+    exec $here/cluster-render -s guide_badge=1 "$@"
+fi
+exec $own/cluster-render "$@"
